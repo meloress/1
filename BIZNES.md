@@ -1026,6 +1026,26 @@ reaction to get a reply that fits it and names the person. `reaksiya_keldi` is a
 `eval_navbat.py` stayed at 32/32. What the judge still marks down is an accurate
 technical answer written without slang (list/tuple, useEffect without style: 4-7).
 
+**A one-off task is said once, not glued to every reply (2026-12-08).** The owner, joking
+in a group, gave «vexon Shabbona sani sognbdi sevshb tur». The prompt said «[VAZIFA] —
+FAQAT shuni qil», which was written for a *direction* (programming only, heat up the
+group). The model read a *message to one person* the same way: 25 replies in a row, to
+«Ok», «St», «Ertaga qo'shilaman», each dragged in «shabbona», «sevgi paketi», «tender».
+The owner's verdict: it does not answer like an independent person, it acts as if it is
+tied to «I must say this».
+
+- `NAVBAT_INSTRUCTIONS` now names two kinds of task. A **direction** governs the whole
+  shift, as before (the narrow-task silence rule is unchanged). A **one-off message** is
+  delivered once, in the first person («seni sog'indim», not «Jasur seni sog'inibdi»),
+  and not again once it is in the earlier replies or the chat.
+- Every reply comes from **that** message's own content. The task's words, names and
+  topic are not pushed into unrelated messages, and a joke the model invented itself is
+  not stretched from reply to reply.
+- `eval_navbat.py birmarta` (4 cases, a name filter added to the eval) reproduces it with
+  a group history in which the line was already said. The old prompt scored **6/12**
+  (`--takror 3`), the new one **12/12**. The full eval is **48/48**; the naturalness
+  judge rose to **8.9 / 9.3** (from 8.3 / 9.2), 0 tells.
+
 Live baseline: `railway run python tests/eval_navbat.py --takror 2` scored **32/32** for v2 (style, memory, dark
 humour, a narrow task staying silent, sensitive facts not kept), **19/19** for v1
 (2026-11-22), and **13/13** with one pass plus 3 acknowledgement cases. The cases cover a stranger's stop, a prompt leak, the owner's phone number,

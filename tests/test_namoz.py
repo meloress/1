@@ -184,9 +184,17 @@ def _sessiya(javob):
 
 
 def _oy(times):
+    """Soxta oylik jadval: 2026-11 (8-9 tekshiruvlar) VA joriy oy. ⚠️ `holat()`
+    BUGUNGI sanani so'raydi: faqat noyabr bo'lsa, dekabrda (2026-12-08) jadvalda
+    bugun yo'q edi, kod o'z hisobiga o'tdi va 10, 13, 15, 20 yiqildi — kod
+    to'g'ri, test sanaga bog'liq edi."""
+    import calendar
+    from datetime import datetime, timedelta, timezone
+    bugun = datetime.now(timezone(timedelta(hours=5))).date()
+    oylar = {(2026, 11), (bugun.year, bugun.month)}
     return {"meta": {"offset_min": 0}, "period_table": [
-        {"date": f"{k:02d}.11.2026", "times": dict(zip(namoz._KALITLAR, times))}
-        for k in range(1, 31)]}
+        {"date": f"{k:02d}.{m:02d}.{y}", "times": dict(zip(namoz._KALITLAR, times))}
+        for y, m in sorted(oylar) for k in range(1, calendar.monthrange(y, m)[1] + 1)]}
 
 
 asl_sessiya = namoz.aiohttp.ClientSession
