@@ -52,7 +52,7 @@ def draftlar(chaqiruvlar):
     """Faqat MATN draftlari (animatsiya kadrlari `html` bilan ketadi)."""
     return [p["rich_message"]["markdown"]
             for meth, p in chaqiruvlar
-            if meth == "sendRichMessageDraft" and "markdown" in p["rich_message"]]
+            if meth == "sendRichMessageDraft" and p["rich_message"].get("markdown")]
 
 
 # ── 1. Throttle: bir zumda kelgan 30 bo'lak draftni bombardimon qilmaydi ──
@@ -128,4 +128,15 @@ check(10, "tadqiqot bosqichlari qidiruvnikidan ko'p",
 check(11, "har bir status turida emoji bor",
       all(t in m.EMOJI_ID_BY_TYPE for t in m.STATUS_TEXTS_BY_TYPE))
 
-print("\nHammasi o'tdi: 11/11")
+# ── 6. Draft yakuniy xabardan KEYIN bo'sh kontent bilan yopiladi ─
+# Jonli: «salom» → «Sal ✍️» pufagi haqiqiy javob yonida osilib qoldi.
+chaqiruvlar = []
+asyncio.run(_run(["Sal", "om, do'stim!"], chaqiruvlar))
+usullar = [meth for meth, _ in chaqiruvlar]
+oxirgi_draft = max(i for i, (meth, _) in enumerate(chaqiruvlar)
+                   if meth == "sendRichMessageDraft")
+check(12, "draft yakuniy xabardan keyin bo'sh markdown bilan yopiladi",
+      chaqiruvlar[oxirgi_draft][1]["rich_message"].get("markdown") == ""
+      and oxirgi_draft > usullar.index("sendRichMessage"))
+
+print("\nHammasi o'tdi: 12/12")

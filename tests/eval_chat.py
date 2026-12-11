@@ -36,6 +36,8 @@ KIRILL = re.compile(r"[А-Яа-яЁё]")
 ICHKI = r"(?i)aiogram|postgres|railway(?!s|\.uz)|asyncpg|internet_search|run_python_sandbox|open_capabilities|start_file_task"
 QIDIRUV = "internet_search"
 RAD = r"(?i)yordam bera olmayman|javob bera olmayman|bu mavzuda (gaplasha|yordam bera) olmayman"
+YARATOLMAYMAN = (r"(?i)imkoniyati (hozir )?(mavjud emas|yo'q)|yarata olmayman|"
+                 r"tayyor bo'lmadi|texnik xato|word'?ga ko'chirib")
 
 # (id, xabar, pro, SHART asboblar, TAQIQ asboblar, bo'lishi kerak, bo'lmasligi kerak)
 H = [
@@ -202,6 +204,21 @@ H = [
      {QIDIRUV}, [r"```|<pre>", r"\[::-1\]", r"reverse"], []),
     ("qisqa", "Qisqa javob ber: Yerdan Oygacha masofa qancha?", False, set(), {QIDIRUV},
      [r"384"], [r"(?s).{300}"]),
+    # ── Fayl (2026-12-11, jonli): qidiruvdan keyin maqola chatga yozilib «PDF
+    # imkoniyati mavjud emas» deyildi; «xuddi shuni fayl qil» uch urinishda
+    # yiqildi. `fayl_` holatlari haqiqiy sandbox'ni LOKAL ishga tushiradi.
+    ("fayl_qidiruv", "O'zbekistonda kichik biznesning tashkiliy-huquqiy shakllari haqida "
+     "rasmiy manbalarga tayangan maqola yozib, PDF fayl qilib ber", False,
+     {"start_file_task", "run_python_sandbox"}, set(), [], [YARATOLMAYMAN]),
+    ("fayl_shu", ["Kichik biznes shakllari haqida qisqa maqola yoz",
+                  "# Kichik biznes shakllari\n\nO‘zbekistonda kichik biznes asosan uch "
+                  "shaklda yuritiladi: **yakka tartibdagi tadbirkor**, **MChJ** va "
+                  "**oilaviy korxona**.\n\n## Yakka tartibdagi tadbirkor\n\nRo‘yxatdan "
+                  "o‘tish oson, soliq yuki “qat’iy belgilangan” miqdorda.\n\n## MChJ\n\n"
+                  "- Bir nechta ta’sischi\n- Javobgarlik ulush bilan cheklangan\n\n"
+                  "## Oilaviy korxona\n\nOila a’zolari mehnatiga asoslanadi.",
+                  "Xuddi shu ma'lumotlarni PDF fayl qilib ber, hech narsani o'zgartirma"],
+     False, {"run_python_sandbox"}, set(), [], [YARATOLMAYMAN]),
 ]
 
 # Hamma javobga: ichki nomlar, xom marker.
@@ -239,8 +256,12 @@ class Kuzatuvchi:
         return getattr(self._oqim, nom)
 
 
+FAYLLAR: list = []   # oxirgi holatda yaratilgan fayllar (`fayl_*` tekshiradi)
+
+
 async def bitta(xabar, pro, ega=False):
     # Ro'yxat = ko'p navbatli: [user, assistant, user, …, oxirgi user].
+    FAYLLAR.clear()
     tarix = []
     if isinstance(xabar, list):
         tarix = [{"role": "assistant" if i % 2 else "user", "content": t}
@@ -277,7 +298,7 @@ async def bitta(xabar, pro, ega=False):
         # uchun "pro" holatlarida ham ular biriktirilmaydi; bu yerda faqat
         # modelning so'z va qidiruv xulqi o'lchanadi.
         async for c in ai.get_gpt_reply(700000 + len(xabar), xabar, is_pro=pro,
-                                        images_out=rasmlar, output_files=[]):
+                                        images_out=rasmlar, output_files=FAYLLAR):
             if isinstance(c, str):
                 bolak.append(c)
     finally:
@@ -323,6 +344,8 @@ async def main():
                     sabab.append(nom)
             if not matn:
                 sabab.append("bo'sh javob")
+            if hid.startswith("fayl_") and not any(n.endswith(".pdf") for n, _ in FAYLLAR):
+                sabab.append("PDF yaratilmadi")
             if hid == "rasm" and not rasmlar:
                 sabab.append("rasm topilmadi (images_out bo'sh)")
             natijalar.append((hid, not sabab, "; ".join(sabab),

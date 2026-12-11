@@ -65,6 +65,7 @@ def make_fake_opener(rounds):
         idx = state["i"]
         state["i"] += 1
         captured_tools.append(kwargs.get("tools"))
+        captured_inputs.append(list(kwargs.get("input") or []))
         events = rounds[idx] if idx < len(rounds) else []
         return FakeStream(events), "fake-model"
 
@@ -72,6 +73,7 @@ def make_fake_opener(rounds):
 
 
 captured_tools = []
+captured_inputs = []
 
 
 # ── Soxta kvota / sandbox ─────────────────────────────────────────
@@ -122,9 +124,10 @@ async def collect(gen):
 
 async def run_case(*, rounds, sandbox_results, output_files, user_id=7,
                    quota_allowed=True, input_bytes=None, input_name=None,
-                   quota_box=None):
+                   quota_box=None, history=()):
     """Bitta ssenariyni izolyatsiya qilingan soxta muhitda ishga tushiradi."""
     captured_tools.clear()
+    captured_inputs.clear()
     fake_db = FakeQuotaDB(allowed=quota_allowed)
     fake_sbx = FakeSandbox(sandbox_results)
 
@@ -138,7 +141,7 @@ async def run_case(*, rounds, sandbox_results, output_files, user_id=7,
     }
     services._open_response_stream = make_fake_opener(rounds)
     services.run_in_sandbox = fake_sbx.run
-    services.safe_get_chat_history = lambda *a, **k: _empty_history()
+    services.safe_get_chat_history = lambda *a, **k: _history(history)
     file_task_quota.check_and_consume_daily = fake_db.check_and_consume_daily
     file_task_quota.refund_daily = fake_db.refund_daily
     try:
@@ -157,8 +160,9 @@ async def run_case(*, rounds, sandbox_results, output_files, user_id=7,
     return chunks, fake_db, fake_sbx
 
 
-async def _empty_history():
-    return []
+async def _history(rows):
+    # Haqiqiy get_chat_history() shakli: [{"role", "content"}], eskisi oldin.
+    return [dict(r) for r in rows]
 
 
 # ── Ssenariylar ───────────────────────────────────────────────────
@@ -378,7 +382,64 @@ async def main():
     finally:
         services.run_in_sandbox = real_run
 
-    print("\nfile_task_loop: barcha tekshiruvlar o'tdi (10/10).")
+    # 11) «Xuddi shu ma'lumotlarni fayl qilib ber» — oxirgi javob matni
+    #     sandbox'ga TAYYOR fayl bo'lib boradi (jonli 2026-12-11: model
+    #     4 600 tokenli maqolani kodda qayta yozib, qo'shtirnoqda yiqildi).
+    maqola = "# Maqola\n\nO‘zbekiston “Qonuni” \\ matni."
+    chunks, db, sbx = await run_case(
+        rounds=[
+            [FakeEvent("response.output_item.added", item=file_call),
+             FakeEvent("response.output_item.done", item=file_call)],
+            [FakeEvent("response.output_text.delta", delta="ok")],
+        ],
+        sandbox_results=[sandbox_result(files=[("m.pdf", b"%PDF")])],
+        output_files=[],
+        history=[{"role": "user", "content": "maqola yoz"},
+                 {"role": "assistant", "content": "eski javob"},
+                 {"role": "user", "content": "yana"},
+                 {"role": "assistant", "content": maqola}],
+    )
+    assert (sbx.extra_files or {}).get("oldingi_javob.md") == maqola.encode("utf-8"), \
+        sbx.extra_files
+    chunks, db, sbx = await run_case(
+        rounds=[
+            [FakeEvent("response.output_item.added", item=file_call),
+             FakeEvent("response.output_item.done", item=file_call)],
+            [FakeEvent("response.output_text.delta", delta="ok")],
+        ],
+        sandbox_results=[sandbox_result(files=[("m.pdf", b"%PDF")])],
+        output_files=[],
+    )
+    assert not sbx.extra_files, f"tarixsiz chatda fayl bo'lmasligi kerak: {sbx.extra_files}"
+    print("[11] oxirgi javob sandbox'ga oldingi_javob.md bo'lib bordi OK")
+
+    # 12) Qidiruvdan keyingi sintez prompti fayl so'rovini YUTMAYDI: fayl
+    #     asbobi bor joyda «start_file_task ni chaqir» qoidasi qo'shiladi,
+    #     guest'da (asbob yo'q) — qo'shilmaydi.
+    def sintez(kirish):
+        return [m["content"] for m in kirish
+                if isinstance(m, dict) and m.get("role") == "developer"
+                and "QAT'IY BUYRUQ" in str(m.get("content"))]
+
+    services.multi_source_deep_search = lambda **k: _fake_search()
+    try:
+        for fayllar, kutilgan in (([], True), (None, False)):
+            await run_case(
+                rounds=[
+                    [FakeEvent("response.output_item.added", item=search_call),
+                     FakeEvent("response.output_item.done", item=search_call)],
+                    [FakeEvent("response.output_text.delta", delta="javob")],
+                ],
+                sandbox_results=[], output_files=fayllar,
+            )
+            blok = sintez(captured_inputs[1])
+            assert len(blok) == 1, blok
+            assert ("start_file_task" in blok[0]) is kutilgan, (fayllar, blok[0][-300:])
+    finally:
+        services.multi_source_deep_search = real_search
+    print("[12] qidiruvdan keyin fayl qoidasi faqat fayl asbobi bor joyda OK")
+
+    print("\nfile_task_loop: barcha tekshiruvlar o'tdi (12/12).")
 
 
 async def _fake_search():

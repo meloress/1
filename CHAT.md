@@ -338,6 +338,13 @@ Where it goes:
 
 A failed draft ping is **not** proof the draft is unusable. `rich_draft_ok` records whether any draft (animation frame or content push) ever succeeded: if one has, a rejection is treated as a temporary flood-wait and retried (`RICH_DRAFT_FAILURE_LIMIT`); if none ever has, the path is abandoned immediately so the user gets the plain waiting message without delay. `_edit_message_fallback()` handles `TelegramRetryAfter` itself instead of swallowing it with every other exception.
 
+⛔️ **The draft is closed after the final message (2026-12-11).** `_draftni_yop()` overwrites it
+with empty markdown once the answer is sent (and before the "stream went silent" raise) — the
+same live-verified close `_status_indicator()` does. Without it a short reply left a ghost: «salom»
+got a «Sal ✍️» bubble *and* the real answer, because the forced first push and the final send
+land a few hundred ms apart and a draft update arriving after the message is not dropped by the
+client. `test_streaming.py` 12.
+
 The status animation is **restarted** when a `[STATUS]` chunk arrives after text has already streamed — the model often writes "let me search…" first, which stops the animator, and the screen then sat frozen on stale text for the 20-60s the tool ran. `/research` has its own eight-stage status list; `[STATUS]search` from inside it must not overwrite it.
 
 ### The model must not name its own tools
@@ -1410,6 +1417,23 @@ empty it does nothing at all, so a deployment without a domain behaves exactly a
 `services/sandbox.py` runs model-written Python with a scrubbed environment (no `BOT_TOKEN`, `OPENAI_API_KEY`, `DATABASE_URL`), a fresh temp cwd, a 60s timeout and RLIMITs on Linux. **Network is closed (2026-09-29)** — the same Railway project runs Postgres, `Web-panel` and other bots on the internal network, so model-written code could reach them. Two layers: a **seccomp** filter in `preexec_fn` (kernel rejects `socket(AF_INET/AF_INET6)` and `io_uring_setup`, inherited by subprocesses and ctypes — a network namespace was tried first and **Railway refuses `unshare`**), and `_qoriqchi.py`, which patches `socket`/DNS for a readable error and then `runpy`s `script.py` (line numbers unchanged). The second layer alone is bypassable via `_socket`/subprocess; the startup log line `🔒 [Sandbox] tarmoq: …` says which layers are live — read it after a deploy. `tarmoq_tekshir()` turns layer 1 off if it breaks file writes. Tracebacks keep the **tail** (`[-3000:]`): the head-cut used to drop the actual error line. `tests/test_sandbox_tarmoq.py`.
 
 `services/sandbox_helpers/` must stay next to `sandbox.py`; it is located via `Path(__file__).parent` and copied into each run.
+
+**Long text → PDF (2026-12-11).** Live: «write an article as PDF» → the model searched, then the
+synthesis prompt («QAT'IY BUYRUQ — JAVOB YOZ») made it write the article into chat and add
+«PDF is not available here» while `start_file_task` was attached. Then «make exactly this a
+file» failed three rounds: the model retyped 4 600 tokens inside code (`“ ” ‘` broke the
+literal → `SyntaxError`), hand-built a `SimpleDocTemplate` (negative frame → `LayoutError`),
+and gave up. Three fixes, one each:
+- `_SYNTHESIS_FAYL` is appended to the synthesis prompt **only where the file tool exists**
+  (guest has none) and not once `file_mode` is on.
+- The chat's last assistant reply goes into the work dir as `oldingi_javob.md`, so «shuni
+  fayl qil, o'zgartirma» is two lines and the text does not change by a letter.
+- `docgen.matn_pdf()` — markdown → multi-page A4 with DejaVu (Sans or `serif=True`), so the
+  model never paginates by hand. Its self-test (`python services/sandbox_helpers/docgen.py`)
+  checks drawn fonts with `get_text("dict")`, not `get_fonts()`: reportlab lists an unused
+  Helvetica on every page.
+The tool description used to say Helvetica supports Uzbek Latin while the guide said never use
+it; the Helvetica sentence is gone. `test_file_task_loop.py` 11-12.
 
 **Two limits in `_apply_limits()`/`_build_child_env()` are load-bearing and only bite on Linux** (`_HAS_RESOURCE` is `False` on Windows, so local runs never see either). Memory is capped with `RLIMIT_DATA`, never `RLIMIT_AS`: `AS` counts *reserved address space*, and numpy/pandas/matplotlib/pptx reserve gigabytes they never touch — a 2 GB `AS` cap made `import pandas` itself raise `MemoryError`, and a different library failed each run. Separately, `OPENBLAS_NUM_THREADS=1` (with the `OMP_`/`MKL_`/`NUMEXPR_` twins) is required because `nproc` inside a container reports *host* cores; OpenBLAS then sizes a buffer per thread and dies with "Memory allocation still failed". These are not `PYTHON*` vars, so `-E` leaves them alone. `sandbox.check_libraries()` runs at startup and logs any library that will not import — without it, a broken import is invisible: the model just falls back to PDF and the user silently gets the wrong format.
 

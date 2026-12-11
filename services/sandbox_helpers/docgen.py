@@ -125,6 +125,93 @@ def bar_scale(values, maxw, reserve=0.0):
     return (usable / top) if top > 0 else 0.0
 
 
+def _oila(serif):
+    """To'rt uslubli shrift oilasi — <b>/<i> teglari ishlashi uchun."""
+    import matplotlib
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+
+    nom, kursiv = ("DejaVuSerif", "Italic") if serif else ("DejaVuSans", "Oblique")
+    if nom in pdfmetrics.getRegisteredFontNames():
+        return nom
+    fd = os.path.join(matplotlib.get_data_path(), "fonts", "ttf")
+    uslublar = {"": nom, "-Bold": nom + "-B", "-" + kursiv: nom + "-I",
+                "-Bold" + kursiv: nom + "-BI"}
+    for qoshimcha, n in uslublar.items():
+        pdfmetrics.registerFont(TTFont(n, os.path.join(fd, nom + qoshimcha + ".ttf")))
+    pdfmetrics.registerFontFamily(nom, normal=nom, bold=nom + "-B",
+                                  italic=nom + "-I", boldItalic=nom + "-BI")
+    return nom
+
+
+def _qator_html(s):
+    """Markdown qatori → reportlab Paragraph belgilashi (qochirilgan)."""
+    import re
+    from xml.sax.saxutils import escape
+    s = escape(s)
+    s = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)",
+               r'<a href="\2" color="#1F4E8C">\1</a>', s)
+    s = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", s)
+    s = re.sub(r"(?<![\w*])[*_](?!\s)(.+?)(?<!\s)[*_](?![\w*])", r"<i>\1</i>", s)
+    return s
+
+
+def matn_pdf(path, matn, sarlavha=None, serif=False, size=12, oraliq=1.5):
+    """UZUN MATN (maqola, referat, hisobot) → ko'p sahifali A4 PDF.
+
+    Sahifaga bo'lish, qator o'rash, o'zbekcha ʻ va markdown (# sarlavha,
+    **qalin**, *kursiv*, - ro'yxat, 1. ro'yxat, [matn](url)) — hammasi shu
+    yerda. Canvas'da qo'lda koordinata hisoblash shart emas.
+    serif=True — Times New Roman'ga yaqin shrift. oraliq — qator oralig'i.
+    """
+    import re
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import cm
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+
+    f = _oila(serif)
+    asos = ParagraphStyle("m", fontName=f, fontSize=size, leading=size * oraliq,
+                          alignment=4, spaceAfter=size * 0.6)
+    sarl = [ParagraphStyle(f"h{i}", parent=asos, fontName=f + "-B", alignment=0,
+                           fontSize=size + d, leading=(size + d) * 1.3,
+                           spaceBefore=size * 0.8, spaceAfter=size * 0.5)
+            for i, d in enumerate((6, 4, 2, 1))]
+    band = ParagraphStyle("b", parent=asos, leftIndent=size * 1.4,
+                          bulletIndent=size * 0.4, spaceAfter=size * 0.25,
+                          bulletFontName=f)
+
+    oqim = []
+    if sarlavha:
+        oqim.append(Paragraph(_qator_html(sarlavha),
+                              ParagraphStyle("t", parent=sarl[0], alignment=1,
+                                             fontSize=size + 8, leading=(size + 8) * 1.3)))
+    for q in str(matn).replace("\r\n", "\n").split("\n"):
+        q = q.strip()
+        if not q or re.fullmatch(r"[-*_]{3,}", q):
+            continue
+        if m := re.match(r"(#{1,4})\s+(.*)", q):
+            oqim.append(Paragraph(_qator_html(m.group(2)), sarl[len(m.group(1)) - 1]))
+        elif re.fullmatch(r"\*\*[^*]+\*\*:?", q):
+            oqim.append(Paragraph(_qator_html(q.strip("*:")), sarl[3]))
+        elif m := re.match(r"[-*•]\s+(.*)", q):
+            oqim.append(Paragraph(_qator_html(m.group(1)), band, bulletText="•"))
+        elif m := re.match(r"(\d+)[.)]\s+(.*)", q):
+            oqim.append(Paragraph(_qator_html(m.group(2)), band,
+                                  bulletText=m.group(1) + "."))
+        else:
+            oqim.append(Paragraph(_qator_html(q), asos))
+    if not oqim:
+        oqim.append(Spacer(1, 1))
+    papka = os.path.dirname(path)
+    if papka:
+        os.makedirs(papka, exist_ok=True)
+    SimpleDocTemplate(path, pagesize=A4, leftMargin=3 * cm, rightMargin=1.5 * cm,
+                      topMargin=2 * cm, bottomMargin=2 * cm,
+                      title=sarlavha or "").build(oqim)
+    return path
+
+
 def hex_rgb(h):
     """'#005BAA' yoki '005BAA' -> (0.0-1.0, 0.0-1.0, 0.0-1.0) reportlab uchun."""
     h = str(h).lstrip("#")
@@ -185,4 +272,30 @@ if __name__ == "__main__":
     c.showPage()
     c.save()
     os.remove("_docgen_test.pdf")
+
+    # matn_pdf(): uzun markdown maqola — ko'p sahifa, ʻ va maxsus belgilar
+    # (& < “ ” ‘) yiqitmaydi, havola va ro'yxat saqlanadi.
+    import fitz
+    maqola = ("# Kirish\n\nOʻzbekiston Respublikasining “Oilaviy tadbirkorlik "
+              "toʻgʻrisida”gi Qonuni & <MChJ> **muhim** va *kursiv*.\n\n"
+              + "Uzun xat boshi bu yerda takrorlanadi. " * 400 + "\n\n"
+              "**Foydalanilgan manbalar**\n"
+              "- [Lex.uz](https://lex.uz/docs/1?a=1&b=2)\n1. Birinchi band\n")
+    for serif in (False, True):
+        matn_pdf("_maqola.pdf", maqola, sarlavha="Kichik biznes", serif=serif)
+        hujjat = fitz.open("_maqola.pdf")
+        assert hujjat.page_count > 1, f"bir sahifaga tiqildi: {hujjat.page_count}"
+        butun = " ".join(" ".join(p.get_text() for p in hujjat).split())
+        assert "Oʻzbekiston" in butun and "toʻgʻrisida" in butun, "ʻ yo'qoldi"
+        assert "& <MChJ>" in butun, "maxsus belgilar buzildi"
+        assert "Lex.uz" in butun and "**" not in butun, "markdown qoldi"
+        assert any(l.get("uri", "").startswith("https://lex.uz")
+                   for p in hujjat for l in p.get_links()), "havola yo'q"
+        # get_fonts() EMAS: reportlab har sahifa resursiga ishlatilmagan
+        # Helvetica'ni qo'shadi. Haqiqatan chizilgan matnning shrifti kerak.
+        shriftlar = {s["font"] for p in hujjat for b in p.get_text("dict")["blocks"]
+                     for ln in b.get("lines", []) for s in ln["spans"]}
+        assert all("DejaVu" in s for s in shriftlar), f"Helvetica tushdi: {shriftlar}"
+        hujjat.close()
+    os.remove("_maqola.pdf")
     print("docgen: barcha tekshiruvlar o'tdi.")

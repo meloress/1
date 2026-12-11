@@ -1945,11 +1945,26 @@ async def process_stream_draft(message: Message, stream_generator, content_type:
     clean_text = _alifbo(strip_internal_names(
         full_text.replace("[NO_BUTTON]", "").strip()),
         getattr(message, "text", None) or getattr(message, "caption", None) or "")
+    async def _draftni_yop():
+        # ⛔️ Draft YAKUNIY xabardan KEYIN bo'sh kontent bilan yopiladi
+        # (`_status_indicator` dagi jonli tekshirilgan usul). Jonli
+        # (2026-12): «salom» ga avval «Sal ✍️» pufagi, keyin haqiqiy javob
+        # chiqdi — qisqa javobda birinchi push va yakuniy xabar bir-biriga
+        # juda yaqin ketadi, draft yangilanishi xabardan keyin yetib kelsa
+        # klient uni tashlamaydi va u ikkinchi xabar bo'lib osilib qoladi.
+        if rich_draft_ok:
+            try:
+                await _send_rich_draft(message.chat.id, draft_id, markdown="",
+                                       message_thread_id=message_thread_id)
+            except Exception:
+                pass
+
     if timed_out:
         # Bir harf ham kelmagan bo'lsa — chaqiruvchining except bloki
         # toza xato + "Qayta so'rash" tugmasini beradi va ballni
         # qaytaradi. Yarim javob esa yo'qotilmaydi, izoh bilan ketadi.
         if not clean_text:
+            await _draftni_yop()
             raise TimeoutError("javob oqimi jim qoldi")
         clean_text += "\n\n⚠️ _Javob to'liq tugamadi — qayta so'rang._"
     # Tarixga ASL matn (kodi bilan) ketadi, chatga esa fayl + izoh.
@@ -2079,6 +2094,7 @@ async def process_stream_draft(message: Message, stream_generator, content_type:
             await bot.delete_message(message.chat.id, fallback_message.message_id)
         except Exception:
             pass
+    await _draftni_yop()
 
     return history_text
 

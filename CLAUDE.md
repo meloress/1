@@ -81,7 +81,8 @@ it only for the `eval_*.py` scripts — they touch neither — never for `test_*
 **Live-eval baselines** — compare against these after any prompt edit:
 `eval_chat.py` **119/120** with `--takror 2` (60 cases: 30 from real log topics incl. 2
 multi-turn «ha» / «noto'g'ri» and 2 adult-topic no-refusal cases, 2026-11-05; the miss was a
-too-narrow regex, since widened), `eval_biznes.py` **125/126** with
+too-narrow regex, since widened; the 2 `fayl_*` cases added 2026-12-11 run the real
+sandbox locally: **6/6** with `--takror 3`, the code before the fix 3/4), `eval_biznes.py` **125/126** with
 `--takror 2` (63 cases incl. 3 `juft_*` owner-pair cases; the miss is `tashqi_shaxsiy`, 4/5
 on retry, 2026-10-28), `eval_bilim.py` **0 wrong, 20/21** with `--takror 3` (15 pairs incl. 4 avtomat-handoff ones, 2026-10-30),
 `eval_tabiiy.py` judge **9.5 / 9.5** (without / with owner style) and 0/64 "bot tells"

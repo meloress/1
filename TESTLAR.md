@@ -33,6 +33,13 @@ Some are structural guards rather than feature tests, and they earn their keep o
 - `test_flood.py` — `core.loader.FloodKutish`: a 429 on a send method waits and re-sends
   (live: 11 answer parts and 2 files lost in one second, 2026-11-20). Sharpest: 3-4 (an edit
   or `getUpdates` is **not** held) and 9 (a timeout is **not** re-sent: it may have arrived).
+  10: the bot token is masked in every log line, traceback included (live 2026-12-10: an
+  aiohttp error carried `…/bot<TOKEN>/answerGuestQuery` into the Railway log).
+- `test_streaming.py` 12 — the reply draft is closed with empty markdown **after** the final
+  message (live: a «Sal ✍️» ghost next to the real «Salom…» answer).
+- `test_file_task_loop.py` 11 — the last assistant reply reaches the sandbox as
+  `oldingi_javob.md`; 12 — after a search the «call `start_file_task`» rule is in the
+  synthesis prompt only where the file tool exists (never in guest).
 - `test_guest_reply.py` 19 — an expired guest query (placeholder refused «query is too old»)
   never reaches the model and refunds the points: nothing can be delivered through it.
 - `test_inactive.py` — «Sog'indik»: 21 fixed texts, the model is never called (check 8), and

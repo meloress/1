@@ -124,7 +124,25 @@ async def main():
         otdi = True
     check(9, "timeout — qayta YUBORILMAYDI (yetgan bo'lishi mumkin, takror chiqardi)",
           otdi and h["chaqiruv"] == 1)
-    print("\nflood: barcha tekshiruvlar o'tdi (9/9).")
+
+    # Jonli (2026-12-10): aiohttp xatosi `…/bot<TOKEN>/answerGuestQuery`
+    # URL'i bilan Railway logiga ochiq tushdi. Xabarda ham, traceback'da ham.
+    import logging
+    sinov_token = "123456789:AAH-soxta_token_faqat_test_uchun_00"
+    f = loader._TokenYashir(logging.BASIC_FORMAT)
+    f._MAXFIY = (sinov_token,)
+    url = f"https://api.telegram.org/bot{sinov_token}/answerGuestQuery"
+    try:
+        raise ConnectionError(f"Connection timeout to host {url}")
+    except ConnectionError:
+        yozuv = logging.LogRecord("guest", logging.WARNING, __file__, 1,
+                                  "xato: %s", (url,), sys.exc_info())
+    satr = f.format(yozuv)
+    check(10, "bot tokeni logda (xabar va traceback) yashiriladi",
+          sinov_token not in satr and satr.count("<TOKEN>") >= 2
+          and all(isinstance(h.formatter, loader._TokenYashir)
+                  for h in logging.getLogger().handlers))
+    print("\nflood: barcha tekshiruvlar o'tdi (10/10).")
 
 
 asyncio.run(main())

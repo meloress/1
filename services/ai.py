@@ -3445,6 +3445,15 @@ _DOC_DESIGN_GUIDE = (
     "shrift o'lchami yoki shakl sozlamalarini QO'LDA yozmang, aks holda "
     "modul hisoblagan maketni buzasiz.\n\n"
 
+    "1a0) UZUN MATN PDF (maqola, referat, insho, hisobot) — BITTA chaqiruv, "
+    "sahifalash va shrift modulda:\n"
+    "     import docgen\n"
+    "     matn = open('oldingi_javob.md', encoding='utf-8').read()\n"
+    "     docgen.matn_pdf('output/maqola.pdf', matn, sarlavha='Mavzu',\n"
+    "                     serif=True, size=14, oraliq=1.5)\n"
+    "   Matn markdown bo'lishi mumkin (#, **, -, 1., [nom](url)). Yangi matnni "
+    "`r\"\"\"...\"\"\"` ichiga yozing. serif=True — Times uslubi. "
+    "SimpleDocTemplate'ni qo'lda YIG'MANG.\n\n"
     "1a) PDF UCHUN `docgen` MODULINI ISHLATING — MAJBURIY. Ish papkasida "
     "tayyor `docgen` moduli bor (import docgen). U shrift va matn "
     "o'lchamlarini o'z ustiga oladi — ENG KO'P UCHRAYDIGAN IKKI XATONI "
@@ -3651,8 +3660,10 @@ _FILE_TASK_TOOL = {
         "bilan BIR XIL bo'lsin (.xls kirsa, .xls chiqsin).\n"
         "  Faqat YANGI jadval yaratilayotganda openpyxl/xlwt ishlating.\n"
         "- Kirill/lotin matn uchun faylni har doim encoding='utf-8' bilan "
-        "yozing. PDF'da o'zbekcha harflar kerak bo'lsa, reportlab'ning "
-        "o'rnatilgan Helvetica shrifti lotin harflarini qo'llab-quvvatlaydi.\n"
+        "yozing. PDF — faqat `docgen` shriftlari bilan (pastda 1a).\n"
+        "- Chatdagi OXIRGI javobingiz ish papkasida `oldingi_javob.md` "
+        "(bo'lsa). «shuni fayl qil», «o'zgartirma» deyilsa matnni qayta "
+        "yozmang — shu fayldan o'qing.\n"
         "- Kod tugagach print() bilan qisqacha nima qilganingizni yozing.\n\n"
         "Fayl tuzilishini bilmasangiz, avval uni tekshiradigan qisqa kod "
         "yuboring (masalan sheet nomlari va birinchi qatorlarni print "
@@ -3852,6 +3863,16 @@ _SYNTHESIS_SYSTEM = """QAT'IY BUYRUQ — ANIQ VA CHUQUR JAVOB YOZ:
 
 5. SANA/VAQT: Agar ma'lumot eskirgan bo'lsa yoki aniq sana topilmasa — buni ham ayt."""
 
+# ⚠️ Jonli (2026-12-11): «maqola yozib PDF qilib ber» → model avval qidirdi,
+# keyin yuqoridagi «QAT'IY BUYRUQ — JAVOB YOZ» ni bajarib butun maqolani
+# chatga yozdi va oxiriga «bu chatda PDF yaratish imkoniyati mavjud emas»
+# deb qo'shdi — `start_file_task` esa shu raundda biriktirilgan edi.
+# Faqat fayl asbobi BOR joyda qo'shiladi: guest rejimida u yo'q.
+_SYNTHESIS_FAYL = """
+6. FAYL SO'RALGAN BO'LSA (PDF, Word, taqdimot, Excel) — matnni chatga yozma:
+   SHU ZAHOTI `start_file_task` ni chaqir, yuqoridagi qoidalar fayl ichidagi
+   matnga tegishli. Fayl yarata olmayman DEMA — bu imkoniyat bor."""
+
 
 # Chuqur tadqiqot rejimi (/research, faqat Pro). Oddiy suhbatga
 # QO'SHILMAYDI — u yerda bu ortiqcha va qimmat bo'lardi.
@@ -3925,6 +3946,7 @@ async def _run_file_task(
     rounds_left: int = 99,
     image_queries: Optional[list] = None,
     image_cache: Optional[dict] = None,
+    oldingi_javob: Optional[str] = None,
 ) -> str:
     """run_python_sandbox tool chaqiruvini bajaradi.
 
@@ -3960,8 +3982,17 @@ async def _run_file_task(
             logger.warning(f"[FileImage] yuklashda xatolik: {e}")
             image_manifest = ["Rasm yuklab bo'lmadi — kodni rasmsiz ishlating."]
 
+    # ⚠️ Jonli (2026-12-11): «xuddi shu ma'lumotlarni fayl qilib ber» —
+    # model 4 600 tokenlik maqolani kod ichida QAYTA yozdi; matndagi “ ” ‘
+    # qo'shtirnoqlar satrni buzdi (SyntaxError), uch urinish ketdi va
+    # foydalanuvchi «texnik xatolik» oldi. Matn tayyor fayl bo'lib tursa
+    # kod ikki qator bo'ladi va mazmun bir harf ham o'zgarmaydi.
+    if oldingi_javob:
+        extra_files = {**extra_files,
+                       "oldingi_javob.md": oldingi_javob.encode("utf-8")}
+
     logger.info(f"[FileTask] round={round_num}, kod uzunligi={len(code)}, "
-                f"rasm={len(extra_files)}")
+                f"rasm={len(extra_files) - bool(oldingi_javob)}")
     result = await run_in_sandbox(code, input_file_bytes, input_filename,
                                   extra_files=extra_files or None)
 
@@ -5734,6 +5765,10 @@ async def get_openai_reply(
                     rounds_left=MAX_FILE_ROUNDS - file_rounds,
                     image_queries=args.get("image_queries"),
                     image_cache=file_image_cache,
+                    oldingi_javob=next(
+                        (m["content"] for m in reversed(recent)
+                         if m.get("role") == "assistant"
+                         and isinstance(m.get("content"), str)), None),
                 )
             elif call_item.name == "generate_image":
                 # ⚠️ Bu `elif` pastdagi `else` dan OLDIN turishi SHART:
@@ -6006,7 +6041,8 @@ async def get_openai_reply(
         # hisobotiga aylanib ketardi. Endi u qidiruvga QAT'IY bog'langan —
         # fayl, rasm, xotira va eslatma oqimlariga umuman tegmaydi.
         if web_search_ran and not synthesis_injected:
-            messages.append({"role": "developer", "content": _SYNTHESIS_SYSTEM})
+            messages.append({"role": "developer", "content": _SYNTHESIS_SYSTEM + (
+                _SYNTHESIS_FAYL if file_task_enabled and not file_mode else "")})
             synthesis_injected = True
             needs_clear = True
 

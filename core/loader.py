@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 from aiogram import Bot, Dispatcher
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.client.session.middlewares.base import BaseRequestMiddleware
@@ -11,6 +12,29 @@ from openai import AsyncOpenAI
 from core.config import BOT_TOKEN, OPENAI_API_KEY
 
 logging.basicConfig(level=logging.INFO)
+
+
+class _TokenYashir(logging.Formatter):
+    """Bot tokenini logdan yashiradi — formatlangan YAKUNIY satrda.
+
+    ⚠️ Jonli (2026-12-10): aiohttp xatosining matni so'rov URL'ini o'z ichiga
+    oladi, URL esa `…/bot<TOKEN>/answerGuestQuery`. `logger.warning(f"…: {e}")`
+    tokenni Railway logiga ochiq yozdi — logni o'qigan har kim botni
+    boshqara olardi. Har `except` ni alohida tuzatish o'rniga — shu bitta
+    joy: traceback (`exc_info`) ham shu yerda formatlanadi."""
+
+    _MAXFIY = tuple(t for t in (BOT_TOKEN, os.getenv("ESKI_BOT_TOKEN", "").strip())
+                    if t and len(t) > 20)
+
+    def format(self, record):
+        s = super().format(record)
+        for t in self._MAXFIY:
+            s = s.replace(t, "<TOKEN>")
+        return s
+
+
+for _h in logging.getLogger().handlers:
+    _h.setFormatter(_TokenYashir(logging.BASIC_FORMAT))
 logger = logging.getLogger(__name__)
 
 class FloodKutish(BaseRequestMiddleware):
