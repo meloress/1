@@ -2208,7 +2208,11 @@ async def biznes_faol_chatlar(owner_id: int, soat: int = 24,
         rows = await conn.fetch(
             "SELECT DISTINCT ON (chat_id) chat_id, role, content, created_at, "
             "COUNT(*) OVER (PARTITION BY chat_id) AS soni FROM chat_messages "
-            "WHERE thread_id = $1 AND created_at > NOW() - make_interval(hours => $2::int) "
+            # `AND thread_id < 0` — `_INDEKSLAR` dagi qoida: usiz planner qisman
+            # indeksni ishlata olmaydi va HAMMA foydalanuvchi tarixi skanerlanadi
+            # (bu so'rov egasining Biznes mavzusidagi har xabarida ishlaydi).
+            "WHERE thread_id = $1 AND thread_id < 0 "
+            "AND created_at > NOW() - make_interval(hours => $2::int) "
             "ORDER BY chat_id, created_at DESC", -owner_id, int(soat))
     rows = sorted((dict(r) for r in rows), key=lambda r: r["created_at"], reverse=True)
     return rows[:limit]
