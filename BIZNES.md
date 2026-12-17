@@ -189,8 +189,10 @@ standart, egasi `/biznes` → ⚙️ → «⏱ Kutish» / «⏸ Pauza» tugmalar
 - Kutish **debounce ichida** (`_kechiktir`): bufer hali navbatda, ya'ni suhbatdoshning yangi
   xabari taymerni qayta boshlaydi va hammasi BITTA javob. Model kutishdan KEYIN chaqiriladi —
   egasi javob bergan chatda token ketmaydi.
-- Egasi kutish paytida yozsa, alohida mexanizm yo'q: u yozgani `pauza_soat` pauzasini qo'yadi,
-  `_toxtash_sababi` → "pauza". Faqat avtomatda; Yordamchi qoralamasi kutmaydi.
+- Egasi kutish paytida yozsa, u yozgani `pauza_soat` pauzasini qo'yadi, `_toxtash_sababi` →
+  "pauza". Faqat avtomatda; Yordamchi qoralamasi kutmaydi. ⚠️ 2026-12-17: the pause alone
+  was not enough (`pauza_soat = 0`, `.javob`) — the owner's answer now also closes the
+  waiting buffer; see «The waiting buffer is not garbage» at the end of this file.
 - Testlarda `b.BIZNES_KUTISH_SONIYA = 0` (aks holda har avtomat testi 30 s). `test_biznes_pauza.py` 11-14.
 
 ## Avtomatik tozalash: uzilgan yoki Pro'si tugagan ega (2026-09-28)
@@ -206,6 +208,9 @@ qatori — qaytib kelsa qaytadan yozmasin.
 - ⛔️ Xato — o'chirmaslik tomonga: `pro_tarifmi` yiqilsa o'sha ega o'tkazib yuboriladi.
 - ⛔️ RAM ham: `history.biznes_keshini_tozala(-owner)` — aks holda bot o'chirilgan yozishmani
   ko'radi va keyingi xabarda bazaga qayta yozadi.
+- 2026-12-17: a cleaned owner keeps their `biznes_tozalash` row, so the hourly pass cleans
+  them again. An empty pass (`xabarlar=0`) is logged at DEBUG, not INFO — the live log had
+  ~12 such lines an hour. `test_biznes_tozalash.py` check 10.
 - Egasiga oldindan aytilmaydi (egasining qarori, 2026-09-28). ⚠️ Men tavsiya qilganim: ulanish
   xabarida OpenAI'ga yuborilishi va shu tozalash haqida bitta qator — keyinga qoldirildi.
 - `test_biznes_tozalash.py`.
@@ -325,6 +330,17 @@ tabiiy"). Model `biznes_xabar` asbobi bilan (`services/ai.py::_BIZNES_XABAR_TOOL
   egasining «ha»si unga tegmaydi. Javob va natija mavzu tarixiga yoziladi. ⚠️ Deploy RAM'ni
   bo'shatadi — o'shanda «ha» AI'ga ketadi va model bir marta qayta so'raydi (ataylab: bazaga
   ko'chirish arzimaydi). Ovozli «ha» ham AI'ga ketadi. `test_biznes_topshiriq.py` 7-10c, 30.
+- ⛔️ **Several proposals in one model turn all wait for the same «ha» (2026-12-17).**
+  «Ali va Valiga salom deb yoz» makes the model call the tool twice. The slot used to hold
+  one proposal: both results said «TAKLIF SAQLANDI», the owner saw two questions, said
+  «ha», and only Vali got the message. `_taklif[(egasi, mavzu)]` is now a list. Proposals
+  saved in the same turn accumulate, and «ha» runs them in order with one result line
+  each (a failed one is `❗`, never hidden); «yo'q» cancels all. The turn boundary is
+  `holat_bloki()`, which `get_openai_reply` calls once per request — a proposal from a
+  later turn still **replaces** the slot. An identical repeat is stored once (no double
+  send). A second `bilim_ozgartir` in the same turn is refused in the tool result: its
+  line numbers predate the first change. The 2nd+ result ends with «Shu so'rovda N ta
+  taklif kutmoqda …». `test_biznes_topshiriq.py` 47-55.
 - **Mavzudagi AI biznesni KO'RADI va BOSHQARADI** (egasi, 2026-10-06: «tarixni eslasin, 1-3
   guruhni to'liq»). Qoralama, «javob kutmoqda», «faqat siz bilasiz» xabarlari va qidiruv
   natijalari mavzu TARIXIGA yozilmaydi — shuning uchun tarixni emas, HOLATNI beramiz:
@@ -392,6 +408,8 @@ uslub, kutish, pauza, ish vaqti Direct'da ham ishlaydi. Kod: `handlers/instagram
 - ⛔️ **Echo.** Instagram bot yuborganini `is_echo` bilan qaytaradi. Tanilmasa "egasi o'zi
   yozdi" → avtomat pauza. Matn yuborishdan OLDIN `_yuborilgan` ga yoziladi (echo API
   javobidan oldin kelishi mumkin); boshqa echo — egasining o'zi (pauza, uslub namunasi).
+  2026-12-17: a **rejected** send removes its key again. Left behind, it made the owner's
+  later manual paste of the same text read as the bot's echo (`test_instagram.py` 26b).
 - Instagram'da: nuqtali buyruq yo'q (egasining xabarini o'chirib bo'lmaydi — mijoz ko'rardi);
   yuborilganni o'chirish/tahrirlash yo'q; matn 1000 **bayt**dan bo'linadi. 24 soat qoidasi
   bor — rad etilgani "yuborildi" emas.
@@ -627,6 +645,16 @@ tells the owner the reason — it is never reported as sent. The owner writing t
 themselves marks pending drafts `eskirgan`, and a new draft stales the previous one.
 `callback_data` carries only the row id (64-byte limit), so drafts live in Postgres, not RAM.
 
+⛔️ **A state that waits for text expires after 10 minutes (2026-12-17).** FSM states have
+no timeout of their own. «✏️ O'zgartirib yuborish» followed an hour later by an ordinary
+question sent that question to the customer in the owner's name; «📝 Biznes ma'lumotlari»
+replaced the whole Knowledge with it. Every `set_state` in `biznes.py` / `biznes_uslub.py`
+stores `boshlandi=time.time()`, and every `process_*` starts with
+`biznes_uslub.holat_eskirdimi()` (`HOLAT_MUDDATI`): too old → the state is cleared, nothing
+is sent or saved, and the owner is told to press the button again. All five states
+(`bilim`, `tahrir`, `vaqt`, `profil`, `UslubStates.qoidalar`) share it.
+`tests/test_biznes_holat_muddati.py`; check 9 counts both sides.
+
 Knowledge is **rejected, not truncated**, when too long (a truncated price list loses its tail
 silently) or when it holds a card or passport number. The card rule is deliberately narrower
 than `_SECRET_RE`: a shop phone number must pass, and so must a price list like
@@ -649,6 +677,10 @@ Every reply costs one unit of the new **`biznes` daily counter** (`DAILY_COUNTER
 `users` columns, `PLAN_LIMITS` free 0 / Pro 50 / premium ∞, `LIMIT_NOMI`), not points. 50 is
 a guess sized against the grant (one reply ≈ 8-10k tokens → ~450k/day for one busy owner);
 the phase-3 measurement exists to correct it, and it is editable in the panel.
+⚠️ The day is **Tashkent's** (2026-12-17): `date.today()` on Railway is the UTC date, so the
+«limit tugadi» once-a-day key and the media counter (`biznes_media._ruxsat`) rolled over at
+05:00 instead of midnight. Use `_hozir_kun()` / `datetime.now(TASHKENT_TZ).date()`;
+`test_biznes_media.py` checks 18-19 fail on any `date.today()` in the Business files.
 
 ⛔️ **Nothing technical ever reaches the customer.** Four paths, each tested: an exhausted
 counter sends the customer nothing and the owner **one** message a day; a model error or a
@@ -819,6 +851,11 @@ written from the whole conversation).
 - While that card is open (`_KARTOCHKA_OYNA`, 1 h), a new **handoff** decision is not sent to
   the customer (`jim`, olchov `takror_jim`) — a person who said "I'll write later" does not
   repeat it. An answerable question still gets answered.
+- 2026-12-17: silence covers the handoff **sentence**, not the facts. If the repeated
+  decision is `egasiga` and the model's text holds a Knowledge fact (`uzatish_fakti()`,
+  the same `_FAKT_EMAS_RE` gate as `uzatish_matni()`), the fact is sent alone — «narxi
+  qancha, XL bormi» used to get nothing, not even the price (olchov `takror_fakt`). A
+  promise or a `tanlov` decision stays silent. `test_biznes_avtomat.py` checks 34-35.
 - Resolved = sent (`loyihani_yubor`), cancelled («Kerak emas»), or the owner wrote in the
   chat — each calls `_kartochka_hal()`.
 - RAM on purpose: a deploy forgets it, and the worst case is one repeated sentence.
@@ -1089,8 +1126,26 @@ its timer — and «Kutish vaqti» may be 300 or 600 s. With the 10-minute setti
 message was lost at the next 5-minute tick: no reply, nothing in history, the owner not
 told. Buffers with a negative thread key are now skipped (`tests/test_biznes_bufer.py`).
 
-Found in the same audit and **not** fixed (each changes behaviour the owner should decide):
-the owner's `.javob` or a reply with «Men yozganda jim: yo'q» does not cancel the pending
-auto-reply (two answers); Telegram's own greeting/away message (`is_from_offline`) counts
-as «the owner wrote» and pauses the chat; two `biznes_xabar` proposals in one turn keep
-only the last; `BiznesStates.tahrir`/`bilim` have no timeout. See `AUDIT_HISOBOT.md`.
+The rest of that audit was fixed the same day, after the owner decided the two behaviour
+questions (`tests/test_biznes_egasi_javobi.py`):
+
+- ⛔️ **The owner answering closes the waiting buffer** (`_buferni_tarixga()`). When the
+  owner writes in the chat by hand, or a dot-command result is sent there (`.javob`,
+  `.en` …), the pending buffer is popped, its timer cancelled, and its parts written to
+  history as `user` **before** the owner's line. This no longer depends on `pauza_soat`:
+  with «Men yozganda jim: yo'q» the customer used to get the owner's answer and then the
+  bot's; with `.javob 80 ming` they got «80 ming» twice. The pause itself is unchanged
+  (0 still writes none) — it decides only what happens to *later* messages. The order
+  matters too: written after the owner's line, the question left the chat ending on a
+  `user` row and it was listed as «JAVOB KUTMOQDA». A rejected `.javob` send leaves the
+  buffer alone, so the auto-reply still goes out.
+- ⛔️ **`is_from_offline` is not the owner writing.** Telegram's own greeting, away and
+  scheduled messages arrive as the owner's messages. They are written to history as
+  `assistant` and nothing else: no pause, no `_egasi_yozdi`, no `biznes_loyiha_eskirt`,
+  no style sample, and the waiting buffer is **not** closed — the customer still gets the
+  bot's answer. `biznes_kimdan()` is untouched; this is a property of an owner message,
+  not a third kind of sender.
+- **A deploy does not lose the waiting message.** `buferlarni_saqla()` (called from
+  `main._yopish`) writes every pending Business buffer to history, so the «javob
+  kutmoqda» block still knows it. The bot does not answer it after the restart. Media
+  still converting gets 2 s, then a `[media]` marker. It never raises.

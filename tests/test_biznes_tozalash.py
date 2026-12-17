@@ -148,4 +148,27 @@ check(9, "kunlik: 90 kundan eski business yozishma + xulosa o'chadi, faqat threa
       and all(m.startswith("DELETE FROM chat_") and "WHERE thread_id < 0 AND" in m
               and a == (90,) for m, a in eski))
 
-print("\nHammasi o'tdi: 9/9")
+# ── 10. Bo'sh tozalash logni to'ldirmaydi (2026-12-17 auditi) ───────
+# Tozalangan ega har soatda qayta ko'riladi; ilgari har safar INFO
+# «tozalandi … xabarlar=0» yozilardi (jonli logda soatiga ~12 qator).
+from types import SimpleNamespace as NS  # noqa: E402
+
+loglar = []
+ochirilgan_soni = {3: 0, 4: 7}
+
+
+async def tozala_son(e):
+    return ochirilgan_soni[e]
+
+database.biznes_egasini_tozala = tozala_son
+asl_logger = b.logger
+b.logger = NS(info=lambda m, *a: loglar.append(m), debug=lambda *a: None,
+              warning=asl_logger.warning, exception=asl_logger.exception)
+try:
+    soni = asyncio.run(b.egalarni_tozala())
+finally:
+    b.logger = asl_logger
+check(10, "hech narsa o'chmagan ega (xabarlar=0) INFO logga tushmaydi; o'chgani tushadi",
+      soni == 2 and len(loglar) == 1 and "egasi=4" in loglar[0] and "xabarlar=7" in loglar[0])
+
+print("\nHammasi o'tdi: 10/10")

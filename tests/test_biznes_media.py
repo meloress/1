@@ -210,4 +210,43 @@ asyncio.run(ai.speech_to_text_pro(b"x", "v.ogg"))
 check(17, "STT MIME: mp4 → video/mp4, ogg → audio/ogg", mp4 == "video/mp4"
       and yuborildi["mime"] == "audio/ogg")
 
-print("\nHammasi o'tdi: 17/17")
+# ── 18-19. Kun chegarasi Toshkent bo'yicha (2026-12-17 auditi) ─────
+# Railway soati UTC: `date.today()` Toshkentda 00:00-05:00 oralig'ida hali
+# KECHAGI sanani beradi — kunlik sanoq tunda emas, ertalab 5 da yangilanardi.
+from datetime import date, datetime, timezone  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _manba import kod  # noqa: E402
+
+ONG = datetime(2026, 12, 17, 20, 30, tzinfo=timezone.utc)     # Toshkentda 18-dekabr 01:30
+
+
+class UtcSoat(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return ONG.astimezone(tz) if tz else ONG.replace(tzinfo=None)
+
+
+class UtcSana(date):
+    @classmethod
+    def today(cls):
+        return ONG.date()           # server (UTC) sanasi — 17-dekabr
+
+
+asl_vaqt = (getattr(m, "datetime", None), getattr(m, "date", None))
+m.datetime, m.date = UtcSoat, UtcSana       # modul qaysi birini ishlatsa ham — UTC soati
+m._sanoq.clear()
+try:
+    m._ruxsat(EGASI)
+finally:
+    m.datetime, m.date = asl_vaqt
+kunlar = [k[1] for k in m._sanoq]
+m._sanoq.clear()
+check(18, "media kunlik sanog'i: UTC 20:30 — Toshkentda ERTANGI kun (18-dekabr)",
+      kunlar == [date(2026, 12, 18)])
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+check(19, "Business kodida `date.today()` yo'q (server sanasi UTC — kun Toshkentniki)",
+      all("date.today()" not in kod(os.path.join(ROOT, "handlers", f))
+          for f in ("biznes.py", "biznes_media.py", "biznes_uslub.py", "instagram.py")))
+
+print("\nHammasi o'tdi: 19/19")

@@ -559,4 +559,31 @@ check(33, "kutish paytida oddiy savolga javob beradi; egasi hal qilgach — gap 
       and mijozga()[0] in b.UZATISH_GAPLARI["shaxsiy"]["uz"] + b.UZATISH_GAPLARI["biznes"]["uz"])
 b._kartochka.clear()
 
-print("\nHammasi o'tdi: 33/33")
+# ── 34-35. Kartochka ochiq paytda «egasiga» + Bilimdagi FAKT (2026-12-17 auditi) ──
+# Ilgari takror uzatishda butun javob tashlanardi — Bilimdan olingan fakt ham:
+# «atirgul qancha, XL bormi» degan mijoz narxni ham olmasdi.
+
+
+async def _loyiha_yarat(*a, **k):
+    return 77
+
+database.biznes_loyiha_yarat = _loyiha_yarat   # ⚠️ usiz tanlov yo'li JONLI bazaga borardi
+holat["model"] = "[egasiga: shaxsiy savol]"
+ishga(xabar("qayerdasan"))                     # kartochka ochildi, gap bir marta ketdi
+holat["model"] = "[egasiga: razmer so'radi] Atirgul 25 ming"
+davom(xabar("atirgul qancha, XL bormi"))
+karta = egasiga()
+check(34, "kartochka ochiq: «egasiga» qaroridagi FAKT yolg'iz o'zi ketadi (uzatish gapisiz), "
+          "tarixga ham; egasining kartochkasi avvalgidek",
+      mijozga() == ["Atirgul 25 ming"] and ("tarix", "Atirgul 25 ming", "assistant") in q
+      and len(karta) == 1 and "qaytarmadim" in karta[0])
+holat["model"] = "[egasiga: chegirma so'radi] Hozir aniqlab aytaman."
+davom(xabar("chegirma bormi"))
+vada_jim = mijozga() == [] and not any(x[0] == "tarix" and x[2] == "assistant" for x in q)
+holat["model"] = "[tanlov: ertaga kelasizmi? | ha | yo'q] Atirgul 25 ming"
+davom(xabar("ertaga kelasizmi"))
+check(35, "…va'da (fakt emas) yoki «tanlov» qarori — avvalgidek JIM",
+      vada_jim and mijozga() == [])
+b._kartochka.clear()
+
+print("\nHammasi o'tdi: 35/35")

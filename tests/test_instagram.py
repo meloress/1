@@ -391,6 +391,26 @@ async def v2():
               and rad and not any(j and j.get("tag") for _, _, _, j in chaqiruv))
         javob["f"] = None
 
+        # ── 26b-26c. Ketmagan matn echo ro'yxatida qolmaydi (2026-12-17 auditi) ──
+        # Kalit yuborishdan OLDIN yoziladi. Yuborish rad etilganda u qolsa, egasi
+        # keyin shu matnni QO'LDA yozganda u «botning echo'si» deb o'qilardi.
+        async def doim_rad(usul, url, params, jsn):
+            raise ig.IgXato("Instagram rad etdi: outside of allowed window", 10, 2534022)
+        javob["f"] = doim_rad
+        ig._yuborilgan.clear()
+        for inson in (False, True):       # True — HUMAN_AGENT bilan qayta urinish ham rad
+            try:
+                await ig.yubor(CONN, -IGSID, "Narxi 150 ming", inson=inson)
+            except ig.IgXato:
+                pass
+        javob["f"] = None
+        check("26b", "yuborilmagan matn echo ro'yxatida QOLMAYDI — egasi keyin shu matnni "
+                     "qo'lda yozsa, u egasiniki",
+              not ig._yuborilgan and not ig._ozimizniki(-IGSID, "Narxi 150 ming"))
+        await ig.yubor(CONN, -IGSID, "Narxi 150 ming")
+        check("26c", "yuborilgan matn esa ro'yxatda — echo tanilishi buzilmagan",
+              ig._ozimizniki(-IGSID, "Narxi 150 ming") and not ig._yuborilgan)
+
         # ── 27-29. Postga izoh → Direct'ga yopiq javob ───────────────────
         izoh_d = {"object": "instagram", "entry": [{"id": HISOB, "changes": [
             {"field": "comments", "value": {"id": "c-1", "text": "narxi qancha?",

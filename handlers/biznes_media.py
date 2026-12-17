@@ -22,7 +22,7 @@ oqimga tushadi, prompt esa mazmunni taxmin qilmaslikni aytadi.
 import os
 import re
 import tempfile
-from datetime import date
+from datetime import datetime
 
 import aiohttp
 from aiogram.types import Message
@@ -30,6 +30,7 @@ from aiogram.types import Message
 from core.config import (BIZNES_HUJJAT_BELGI, BIZNES_HUJJAT_MAX_MB,
                          BIZNES_MEDIA_KUNLIK, BIZNES_OVOZ_MAX_SONIYA)
 from core.loader import bot, logger
+from db.database import TASHKENT_TZ
 from services.ai import extract_text_from_document, rasm_tavsifi, speech_to_text_smart
 
 RASM_MAX_TOMON = 800
@@ -49,7 +50,9 @@ def media_bormi(message: Message) -> bool:
 
 
 def _ruxsat(egasi: int) -> bool:
-    bugun = date.today()
+    # Toshkent kuni: server (Railway) sanasi UTC — sanoq tunda emas, ertalab
+    # soat 5 da yangilanardi.
+    bugun = datetime.now(TASHKENT_TZ).date()
     for eski in [k for k in _sanoq if k[1] != bugun]:
         _sanoq.pop(eski, None)          # kechagi sanoqlar RAMda qolmasin
     kalit = (egasi, bugun)

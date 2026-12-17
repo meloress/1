@@ -17,6 +17,7 @@ prompti — javob yo'lida, shuning uchun o'sha yerda), SQL —
 Teskari import aylana bo'lardi.
 """
 import asyncio
+import time
 from html import escape
 
 from aiogram.fsm.context import FSMContext
@@ -207,6 +208,29 @@ def bekor_kb(*qator) -> InlineKeyboardMarkup:
         [pro_module.btn("✖️ Bekor qilish", "bz:bk")]])
 
 
+# Matn kutayotgan holat ABADIY emas. FSM'da muddat yo'q edi: egasi «✏️
+# O'zgartirib yuborish» ni bosib, bir soatdan keyin botga oddiy savol yozsa —
+# o'sha savol mijozga uning nomidan ketardi; «📝 Biznes ma'lumotlari» dan
+# keyin esa butun Bilimning o'rniga yozilardi. Har `set_state` yonida
+# `boshlandi=time.time()` yoziladi, har ishlovchi boshida shu tekshiruv
+# (`tests/test_biznes_holat_muddati.py` 9 ikkalasini sanaydi).
+HOLAT_MUDDATI = 600
+
+
+async def holat_eskirdimi(message: Message, state: FSMContext) -> bool:
+    """True — so'rov eskirgan: holat tozalandi va egasiga aytildi, xabar
+    ishlatilmaydi. Belgisiz holat (testdagi soxta) — yangi deb olinadi."""
+    boshlandi = (await state.get_data()).get("boshlandi")
+    if boshlandi is None or time.time() - boshlandi <= HOLAT_MUDDATI:
+        return False
+    await state.clear()
+    await message.answer(
+        "⏳ Bu so'rovning vaqti o'tib ketgan — xabaringiz bilan hech narsa "
+        "yuborilmadi va saqlanmadi. Kerak bo'lsa tugmani qayta bosing; savol "
+        "bo'lsa — qaytadan yozing.")
+    return True
+
+
 def uslub_ekrani(u: dict) -> str:
     """Sof funksiya."""
     q = ["🎨 <b>YOZISH USLUBIM</b>\n",
@@ -257,6 +281,8 @@ async def process_uslub(message: Message, state: FSMContext) -> None:
     """FSM: egasi o'z uslub qoidalarini yozdi. main.py'da AI handlerlaridan
     OLDIN — aks holda bu matn GPT'ga savol bo'lib ketardi."""
     premium_biznes()
+    if await holat_eskirdimi(message, state):
+        return
     if (message.text or "").startswith("/"):
         # Buyruq — qoida emas: holatdan chiqib, Uslubim ekraniga qaytamiz.
         await state.clear()
@@ -288,6 +314,7 @@ async def uslub_callback(query: CallbackQuery, state: FSMContext, amal: str) -> 
         await query.message.answer(matn, reply_markup=kb)
     elif amal == "uy":
         await state.set_state(UslubStates.qoidalar)
+        await state.update_data(boshlandi=time.time())
         await query.answer()
         u = await database.biznes_uslub_ol(uid, BIZNES_NAMUNA_MAX)
         joriy = (f"Hozirgi qoidalaringiz:\n<blockquote expandable>"

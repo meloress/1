@@ -366,34 +366,44 @@ async def yubor(conn_id: str, chat_id: int, matn: str, inson: bool = False):
         izoh = None
     oxirgi = None
     for i, bolak in enumerate(matn_bolaklari(matn)):
-        if izoh and i == 0:
-            _yuborilgan.append((None, bolak.strip()))
-            d = await _api(egasi, conn_id, "POST", f"{IG_GRAPH}/me/messages",
-                           json_={"recipient": {"comment_id": izoh[0]},
-                                  "message": {"text": bolak}})
-            oxirgi = d.get("message_id") or oxirgi
+        yopiq = bool(izoh) and i == 0       # izohga yopiq javob (private reply)
+        kalit = (None if yopiq else chat_id, bolak.strip())
+        _yuborilgan.append(kalit)
+        try:
+            if yopiq:
+                d = await _api(egasi, conn_id, "POST", f"{IG_GRAPH}/me/messages",
+                               json_={"recipient": {"comment_id": izoh[0]},
+                                      "message": {"text": bolak}})
+            else:
+                tana = {"recipient": {"id": str(-chat_id)}, "message": {"text": bolak}}
+                try:
+                    d = await _api(egasi, conn_id, "POST", f"{IG_GRAPH}/me/messages",
+                                   json_=tana)
+                except IgXato as e:
+                    if izoh or not (inson and _deraza_xatosi(e)):
+                        raise
+                    d = await _api(egasi, conn_id, "POST", f"{IG_GRAPH}/me/messages",
+                                   json_={**tana, "messaging_type": "MESSAGE_TAG",
+                                          "tag": "HUMAN_AGENT"})
+        except IgXato as e:
+            # Ketmagan matnning echo'si kelmaydi — kalit qolsa, egasi keyin
+            # shu matnni QO'LDA yozganda u «botning echo'si» deb o'qilardi
+            # (pauza yo'q, qoralama eskirmaydi, bot yana javob yozadi).
+            if kalit in _yuborilgan:
+                _yuborilgan.remove(kalit)
+            if izoh and i:
+                # ponytail: yopiq javobdan keyingi bo'lak — mijoz hali Direct'da
+                # yozmagan, rad etiladi; birinchisi yetib borgan, xato emas.
+                logger.info(f"[Instagram] izoh javobining davomi ketmadi: {e}")
+                break
+            raise
+        oxirgi = d.get("message_id") or oxirgi
+        if yopiq:
             try:  # ommaga «Direct'ga yozdik» — bezak, xatosi javobni to'xtatmaydi
                 await _api(egasi, conn_id, "POST", f"{IG_GRAPH}/{izoh[0]}/replies",
                            params={"message": IZOH_JAVOBI})
             except IgXato as e:
                 logger.info(f"[Instagram] izohga ochiq javob yozilmadi: {e}")
-            continue
-        _yuborilgan.append((chat_id, bolak.strip()))
-        tana = {"recipient": {"id": str(-chat_id)}, "message": {"text": bolak}}
-        try:
-            d = await _api(egasi, conn_id, "POST", f"{IG_GRAPH}/me/messages", json_=tana)
-        except IgXato as e:
-            if izoh:
-                # ponytail: yopiq javobdan keyingi bo'lak — mijoz hali Direct'da
-                # yozmagan, rad etiladi; birinchisi yetib borgan, xato emas.
-                logger.info(f"[Instagram] izoh javobining davomi ketmadi: {e}")
-                break
-            if not (inson and _deraza_xatosi(e)):
-                raise
-            d = await _api(egasi, conn_id, "POST", f"{IG_GRAPH}/me/messages",
-                           json_={**tana, "messaging_type": "MESSAGE_TAG",
-                                  "tag": "HUMAN_AGENT"})
-        oxirgi = d.get("message_id") or oxirgi
     return (SimpleNamespace(chat=SimpleNamespace(id=chat_id), message_id=mid_raqam(oxirgi))
             if oxirgi else None)
 

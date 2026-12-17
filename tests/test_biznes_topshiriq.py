@@ -332,7 +332,7 @@ check(18, "eslatmalar ro'yxati va topshiriqlar ro'yxati ajralgan (raqamlar arala
 yarat = db_src[db_src.index("async def create_scheduled_task"):]
 yarat = yarat[:yarat.index("\n\n\n")]
 check(19, "topshiriq matni eslatmadek bir qatorga/200 belgiga qisilmaydi",
-      "BIZNES_TOPSHIRIQ_MAX] if biznes_kimga" in yarat and "biznes_kimga)" in yarat)
+      "BIZNES_TOPSHIRIQ_MAX] if biznes_kimga" in yarat and "int(biznes_kimga or 0)" in yarat)
 h_src = kod(os.path.join(ROOT, "handlers", "helpers.py"))
 kuz = h_src[h_src.index("async def reminder_watcher"):]
 check(20, "kuzatuvchi: biznes_kimga — egasi nomidan yuboradi, vazifadan OLDIN",
@@ -596,4 +596,108 @@ check(46, "holat bloki: biznes_enabled bilan, user xabaridan OLDIN, mijoz yo'lid
       gor.index("holat_bloki") < gor.index('messages.append({"role": "user"')
       and "and not biznes" in gor[gor.index("biznes_enabled = ("):gor.index("holat_bloki")])
 
-print("\nbiznes_topshiriq: barcha tekshiruvlar o'tdi (61/61).")
+# ═══ 47-55. Bitta model navbatida BIR NECHTA taklif (2026-12-17 auditi) ═══
+# «Ali va Valiga salom deb yoz» → model asbobni ikki marta chaqiradi. Ilgari
+# faqat oxirgisi saqlanardi: ikkala natija ham «TAKLIF SAQLANDI» der, egasi
+# ikkala savolni ko'rib «ha» der, xabar esa faqat Valiga ketardi.
+def yangi_navbat():
+    """Yangi model so'rovi: `get_openai_reply` har so'rov boshida
+    `holat_bloki()` ni chaqiradi — navbat chegarasi shu."""
+    run(b.holat_bloki(EGASI))
+
+
+def yubor_taklif(cid, matn):
+    return run(b.topshiriq(EGASI, {"amal": "yubor", "chat_id": cid, "matn": matn}, 55))
+
+
+tozala2()
+yangi_navbat()
+t1, t2 = yubor_taklif(11, "Salom"), yubor_taklif(13, "Salom")
+m = xabar("ha")
+check(47, "bitta navbatda ikki taklif: «ha» IKKALASINI tartib bilan yuboradi, har biri aytiladi",
+      run(b.tasdiq_ushla(m)) and [y[0] for y in yuborilgan] == [11, 13]
+      and m.javoblar[0].count("✅") == 2 and "Хусан" in m.javoblar[0] and "Anvar" in m.javoblar[0])
+check("47b", "ikkinchi natija modelga ikkalasi kutayotganini aytadi; birinchisining matni o'zgarmagan",
+      "2 ta taklif" in t2 and "ta taklif" not in t1 and "HALI YUBORILMADI" in t2)
+
+
+async def _qisman(chat_id, conn_id, matn, belgi=False, inson=False):
+    if chat_id == 12:
+        raise RuntimeError("Bad Request: BUSINESS_PEER_USAGE_MISSING")
+    yuborilgan.append((chat_id, conn_id, matn))
+    return NS(message_id=555, chat=NS(id=chat_id))
+
+tozala2()
+yangi_navbat()
+b._mijozga = _qisman
+yubor_taklif(12, "Salom aka")
+yubor_taklif(11, "Salom")
+m = xabar("ha")
+run(b.tasdiq_ushla(m))
+b._mijozga = _mijozga
+qatorlar = m.javoblar[0].splitlines()
+check(48, "biri rad etilsa: u ❗ bilan, qolgani ✅ bilan — hech biri yashirilmaydi",
+      [y[0] for y in yuborilgan] == [11] and qatorlar[0].startswith("❗")
+      and "24 soat" in qatorlar[0] and qatorlar[-1].startswith("✅"))
+
+tozala2()
+yangi_navbat()
+yubor_taklif(11, "Salom")
+yangi_navbat()          # masalan ovozli xabar: matnsiz, `tasdiq_ushla` taklifni olmaydi
+yubor_taklif(13, "Salom")
+run(b.tasdiq_ushla(xabar("ha")))
+check(49, "KEYINGI navbatdagi taklif eskisini almashtiradi (avvalgidek) — eskisi yuborilmaydi",
+      [y[0] for y in yuborilgan] == [13])
+
+tozala2()
+yangi_navbat()
+yubor_taklif(11, "Salom")
+yubor_taklif(13, "Salom")
+m = xabar("yo'q")
+check(50, "«yo'q» — hammasi bekor; keyingi «ha» hech narsa yubormaydi",
+      run(b.tasdiq_ushla(m)) and "Bekor" in m.javoblar[0]
+      and not run(b.tasdiq_ushla(xabar("ha"))) and not yuborilgan)
+
+tozala2()
+yangi_navbat()
+yubor_taklif(11, "Salom")
+yubor_taklif(11, "Salom")
+run(b.tasdiq_ushla(xabar("ha")))
+check(51, "aynan bir xil taklif ikki marta kelsa — mijozga BITTA xabar",
+      yuborilgan == [(11, "conn-1", "Salom")])
+
+tozala2()
+yangi_navbat()
+run(b.topshiriq(EGASI, {"amal": "bilim_ozgartir", "qosh": "Chegirma: 10%"}, 55))
+javob = run(b.topshiriq(EGASI, {"amal": "bilim_ozgartir", "qosh": "Yetkazish: bepul"}, 55))
+m = xabar("ha")
+run(b.tasdiq_ushla(m))
+check(52, "bitta navbatda ikkinchi Bilim o'zgarishi — taklif EMAS (qator raqamlari eskirgan): "
+          "birinchisi saqlanadi, modelga aytiladi",
+      "TAKLIF SAQLANDI" not in javob and "birinchisi" in javob
+      and yozuvlar == [("bilim", EGASI, BILIM["matn"] + "\nChegirma: 10%")])
+
+tozala2()
+yangi_navbat()
+yubor_taklif(11, "Salom")
+run(b.topshiriq(EGASI, {"amal": "sozlama", "rejim": "avtomat"}, 55))
+m = xabar("ha")
+run(b.tasdiq_ushla(m))
+check(53, "xabar + sozlama bitta navbatda: ikkalasi bajariladi",
+      [y[0] for y in yuborilgan] == [11] and yozuvlar == [("biznes_rejim_yoz", EGASI, "avtomat")]
+      and len(m.javoblar[0].splitlines()) == 2)
+
+tozala2()
+yangi_navbat()
+yubor_taklif(11, "Salom")
+yubor_taklif(13, "Xayr")
+blok = run(b.holat_bloki(EGASI))
+check(54, "holat bloki kutayotgan IKKALA taklifni ko'rsatadi",
+      "«Salom»" in blok and "«Xayr»" in blok)
+for t in b._taklif[(EGASI, 55)]:
+    t["t"] -= b._TAKLIF_TTL + 1
+check(55, "30 daqiqadan eski takliflar «ha» bilan bajarilmaydi",
+      not run(b.tasdiq_ushla(xabar("ha"))) and not yuborilgan)
+b._taklif.clear()
+
+print("\nbiznes_topshiriq: barcha tekshiruvlar o'tdi (71/71).")

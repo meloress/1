@@ -20,7 +20,7 @@ import secrets
 import time
 from collections import deque
 from contextlib import contextmanager
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from html import escape
 from urllib.parse import quote
 
@@ -652,16 +652,27 @@ async def biznes_xabar(message: Message):
             olchov.qosh(natija="buyruq")
             await _bajar(message, ul, *buyruq)
             return
+        # Telegram'ning O'ZI egasi nomidan yuborgani (salomlashuv, «hozir
+        # yo'qman», rejalashtirilgan xabar) — egasi hozir yozmadi: pauza,
+        # eskirtish, poyga belgisi, uslub namunasi YO'Q, faqat tarix. Aks holda
+        # salomlashuv chatni pauzaga qo'yib, mijozning savoli javobsiz qolardi.
+        avto = bool(getattr(message, "is_from_offline", None))
+        if not avto:
+            # Media aylanishidan OLDIN: ovoz bir necha soniya eshitiladi, shu
+            # orada kutish tugab bot ham javob yozib yubormasin.
+            _egasi_yozdi(egasi, message.chat.id)
+            # Kutayotgan xabarga endi bot javob bermaydi — «Men yozganda jim:
+            # yo'q» (pauza_soat = 0) da ham; ilgari mijoz ikki javob olardi.
+            await _buferni_tarixga((message.chat.id, biznes_thread(egasi)))
         if biznes_media.media_bormi(message) and not message.text:
             # Egasi ovoz bilan javob berdi — bot buni bilmasa, hal bo'lgan
             # savolni yana so'raydi. Rasm/hujjati — faqat belgi (u o'zi biladi).
             matn = await biznes_media.media_matn(
                 message, egasi, await _aylantirsinmi(ul, egasi), mijoz=False)
-        _egasi_yozdi(egasi, message.chat.id)
         # Egasi mijozga O'ZI javob berdi — kutayotgan loyiha endi o'rinsiz:
         # uni keyin "Yuborish" qilish mijozga ikkinchi, eski javob bo'lardi.
         # Avtomatda ham: kutayotgan `[tanlov:]` variantlari endi o'rinsiz.
-        if ul["rejim"] in ("yordamchi", "avtomat"):
+        if not avto and ul["rejim"] in ("yordamchi", "avtomat"):
             tanlov = None
             if matn:
                 try:
@@ -680,7 +691,8 @@ async def biznes_xabar(message: Message):
         # (`kutish_soniya`) paytida yozsa ham shu pauza botni to'xtatadi.
         # 0 = «yo'q» — pauza YOZILMAYDI: NOW()+0 bilan ustidan yozsa chatdagi
         # boshqa pauzani (masalan «uzatildi») ham o'chirib yuborardi.
-        if ul["rejim"] == "avtomat" and ul.get("pauza_soat", BIZNES_PAUZA_SOAT):
+        if (not avto and ul["rejim"] == "avtomat"
+                and ul.get("pauza_soat", BIZNES_PAUZA_SOAT)):
             await database.biznes_pauza(egasi, message.chat.id,
                                         ul.get("pauza_soat", BIZNES_PAUZA_SOAT))
         olchov.belgi("egasi_holati")
@@ -690,8 +702,10 @@ async def biznes_xabar(message: Message):
         olchov.qosh(natija="oqishsiz_yoki_bepul")
         return
     olchov.belgi("pro")
-    if kim == "egasi" and (asl := message.text or message.caption):
+    if (kim == "egasi" and not getattr(message, "is_from_offline", None)
+            and (asl := message.text or message.caption)):
         # Uslub — faqat YOZGANIDAN: og'zaki gap (ovoz matni) yozuvdan farq qiladi.
+        # Telegram'ning avtomatik xabari (`is_from_offline`) — tayyor shablon, namuna emas.
         await biznes_uslub.namuna_saqla(egasi, asl)
         olchov.belgi("namuna")
     if kim == "mijoz":
@@ -921,6 +935,12 @@ async def _bajar(message: Message, ul: dict, nom: str, arg: str) -> None:
             await _egasiga(dm, f"❗ Chatga yuborib bo'lmadi ({e}). Matn:\n\n{natija}",
                            html=False)
         else:
+            # Bu ham egasining javobi (bot faqat yozib berdi): kutayotgan
+            # xabarga endi avtojavob kerak emas. Ilgari `.javob 80 ming` dan
+            # keyin kutish tugab, mijoz «80 ming» ni IKKI marta olardi.
+            # Tarixga javobdan OLDIN — savol, keyin javob.
+            _egasi_yozdi(egasi, chat_id)
+            await _buferni_tarixga((chat_id, thread))
             if ul["huquqlar"].get("can_read_messages"):
                 await safe_update_history(chat_id, natija, role="assistant",
                                           thread_id=thread)
@@ -1123,6 +1143,46 @@ async def _kechiktir(kalit: tuple) -> None:
         logger.exception("[BIZNES] loyiha yozilmadi")
 
 
+async def _buferni_tarixga(kalit: tuple, kut: float | None = None) -> None:
+    """Kutayotgan buferni JAVOBSIZ yopadi: taymer bekor, qismlari tarixga `user`.
+
+    Mijozning xabari kutish tugaguncha faqat shu buferda turadi. Ikki
+    chaqiruvchi: egasi chatga O'ZI javob berdi (bot keyin ikkinchi javob
+    yozmasin; tarixda esa savol egasining javobidan OLDIN tursin — aks holda
+    chat «javob kutmoqda» bo'lib ko'rinardi) va jarayon to'xtashi
+    (`buferlarni_saqla`). `kut` — hali aylanayotgan media uchun soniya
+    (None — oxirigacha). Istisno tashlamaydi."""
+    try:
+        async with get_text_merge_lock(*kalit):
+            buf = text_merge_buffers.pop(kalit, None)
+        if not buf:
+            return
+        taymer = buf.get("timer_task")
+        if taymer and not taymer.done():
+            taymer.cancel()
+        qismlar = []
+        for q in buf["parts"]:
+            if isinstance(q, asyncio.Task):
+                try:
+                    q = await asyncio.wait_for(q, kut)
+                except Exception:
+                    q = "[media]"       # ulgurmadi — xabar kelgani baribir tarixda qolsin
+            qismlar.append(q)
+        await safe_update_history(kalit[0], "\n".join(q for q in qismlar if q),
+                                  role="user", thread_id=kalit[1])
+    except Exception:
+        logger.exception(f"[BIZNES] kutayotgan bufer tarixga yozilmadi chat={kalit[0]}")
+
+
+async def buferlarni_saqla() -> None:
+    """Jarayon to'xtayapti (deploy) — `main._yopish` chaqiradi. Kutayotgan har
+    Business buferi (manfiy mavzu kaliti) tarixga yoziladi: usiz mijozning
+    xabari izsiz yo'qolardi — javob yo'q, tarixda yo'q, «javob kutmoqda»
+    ro'yxatida ham yo'q. Oddiy DM buferlariga tegilmaydi. Istisno tashlamaydi."""
+    for kalit in [k for k in text_merge_buffers if k[1] < 0]:
+        await _buferni_tarixga(kalit, kut=2)
+
+
 # ⚠️ Ataylab tor: "ha", "ok", "mayli", "yaxshi" — bu yerda YO'Q. Ular egasining
 # savoliga javob bo'lishi mumkin ("ertaga kelasizmi?" — "ha"), va keyingi
 # qadamni qoralama aytadi.
@@ -1187,7 +1247,9 @@ async def _loyiha(buf: dict) -> None:
             olchov.qosh(natija="limit")
             await safe_update_history(chat_id, matn, role="user", thread_id=thread)
             if not kvota.get("banned"):
-                await _bir_marta(egasi, f"limit:{date.today()}", dm,
+                # Kun — Toshkentniki (kvota kuni): server sanasi UTC, tungi
+                # 00:00-05:00 da «kecha aytilgan» deb bugungi ogohlantirish yutilardi.
+                await _bir_marta(egasi, f"limit:{_hozir_kun()}", dm,
                                  "Bugungi limitingiz tugadi — mijozlarga javob "
                                  "loyihasi ertaga qadar yozilmaydi. /profile")
             return
@@ -1321,10 +1383,16 @@ def uzatish_matni(qaror: str, matn: str, suhbatdosh: str, tanla=random.choice) -
     (`tanla` — testda deterministik)."""
     gap = tanla(UZATISH_GAPLARI["biznes" if qaror == "egasiga" else "shaxsiy"]
                 [suhbatdosh_tili(suhbatdosh)])
+    fakt = uzatish_fakti(qaror, matn)
+    return f"{fakt}\n{gap}" if fakt else gap
+
+
+def uzatish_fakti(qaror: str, matn: str) -> str:
+    """«egasiga» qaroridagi model matnining FAKT qismi (Bilimdan) yoki "":
+    boshqa qaror, bo'sh matn yoki modelning o'z va'dasi/uchinchi shaxs
+    (`_FAKT_EMAS_RE`) — fakt emas. Sof."""
     fakt = (matn or "").strip()
-    if qaror != "egasiga" or not fakt or _FAKT_EMAS_RE.search(fakt):
-        return gap
-    return f"{fakt}\n{gap}"
+    return "" if qaror != "egasiga" or not fakt or _FAKT_EMAS_RE.search(fakt) else fakt
 
 
 def egasi_variantlari(variantlar: list, ism: str | None) -> list:
@@ -1590,7 +1658,9 @@ async def _avtojavob(message: Message, matn: str, ul: dict) -> None:
         uzat = q["savol"] if q["qaror"] != "javob" else None
         if uzat is None and not toza:
             uzat = "model javob yozmadi"
+        fakt = ""
         if uzat is not None:
+            fakt = alifboga_mosla(uzatish_fakti(q["qaror"], toza), matn)
             toza = uzatish_matni(q["qaror"], toza, matn)
         toza = alifboga_mosla(toza, matn)
         variantlar = [alifboga_mosla(v, matn) for v in variantlar]
@@ -1598,13 +1668,18 @@ async def _avtojavob(message: Message, matn: str, ul: dict) -> None:
         # qaytarmaymiz, faqat egasining kartochkasi yangilanadi.
         oldingi = _oldingi_matnlar(egasi, chat_id)
         jim = uzat is not None and bool(oldingi)
+        # `ketadi` — mijozga haqiqatan yuboriladigan matn. Takrorda uzatish
+        # GAPI qaytarilmaydi, lekin Bilimdagi fakt yolg'iz o'zi ketadi: ilgari
+        # «narxi qancha, XL bormi» degan mijoz narxni ham olmay qolardi.
+        ketadi = fakt if jim else toza
         if jim:
-            olchov.qosh(natija="takror_jim")
-            logger.info(f"[BIZNES] uzatish takrori — mijozga jim chat={chat_id}")
+            olchov.qosh(natija="takror_fakt" if ketadi else "takror_jim")
+            logger.info(f"[BIZNES] uzatish takrori — mijozga "
+                        f"{'faqat fakt' if ketadi else 'jim'} chat={chat_id}")
         try:
-            if not jim:
+            if ketadi:
                 _bot_yubordi(await _qayta_429(lambda: _mijozga(
-                    chat_id, conn_id, toza, belgi=ul.get("avto_belgi", True))))
+                    chat_id, conn_id, ketadi, belgi=ul.get("avto_belgi", True))))
         except Exception as e:
             olchov.qosh(natija="yuborilmadi")
             await _qaytar()
@@ -1618,8 +1693,8 @@ async def _avtojavob(message: Message, matn: str, ul: dict) -> None:
                 await bot.read_business_message(conn_id, chat_id, message.message_id)
         except Exception:
             pass
-        if not jim:
-            await safe_update_history(chat_id, toza, role="assistant", thread_id=thread)
+        if ketadi:
+            await safe_update_history(chat_id, ketadi, role="assistant", thread_id=thread)
         olchov.belgi("tarix")
 
     if not jim:
@@ -2211,7 +2286,8 @@ async def handle_biznes_callback(query: CallbackQuery, state: FSMContext) -> Non
                 await query.answer("Bu kartochka eskirgan — mijoz yana yozgan bo'lsa, yangisi pastda.", show_alert=True)
         else:
             await state.set_state(BiznesStates.tahrir)
-            await state.update_data(loyiha_id=lid)
+            # `boshlandi` — holat muddati (`biznes_uslub.holat_eskirdimi`).
+            await state.update_data(loyiha_id=lid, boshlandi=time.time())
             await query.answer()
             await query.message.answer(
                 "✏️ Mijozga yuboriladigan matnni yozing — o'sha holida ketadi.",
@@ -2347,6 +2423,7 @@ async def handle_biznes_callback(query: CallbackQuery, state: FSMContext) -> Non
                 [pro_module.btn("✏️ Boshqa vaqt yozish", "bz:wk")]]))
     elif amal == "wk":
         await state.set_state(BiznesStates.vaqt)
+        await state.update_data(boshlandi=time.time())
         await query.answer()
         await query.message.answer("Qaysi soatdan qaysi soatgacha? Masalan: "
                                    "<code>21:00-08:00</code>",
@@ -2361,7 +2438,7 @@ async def handle_biznes_callback(query: CallbackQuery, state: FSMContext) -> Non
                                show_alert=True)
             return
         await state.set_state(BiznesStates.profil)
-        await state.update_data(tur=qism[2])
+        await state.update_data(tur=qism[2], boshlandi=time.time())
         await query.answer()
         await query.message.answer(_PROFIL_SOROV[qism[2]], reply_markup=biznes_uslub.bekor_kb())
     elif amal in ("ok", "no") and len(qism) > 2:
@@ -2416,6 +2493,7 @@ async def handle_biznes_callback(query: CallbackQuery, state: FSMContext) -> Non
     elif amal == "k":
         # «Yozish» va «Ko'rish» bitta tugma: joriy matn + yangisini yuboring.
         await state.set_state(BiznesStates.bilim)
+        await state.update_data(boshlandi=time.time())
         await query.answer()
         bilim = await database.biznes_bilim_ol(uid)
         joriy = (f"Hozirgi biznes ma'lumotlari:\n<blockquote expandable>{escape(bilim)}</blockquote>\n\n"
@@ -2522,6 +2600,8 @@ async def process_bilim(message: Message, state: FSMContext) -> None:
     """FSM: egasi bilim matnini yubordi. Main.py'da boshqa FSM'lar yonida —
     AI handlerlaridan OLDIN, aks holda bu matn GPT'ga savol bo'lib ketardi."""
     premium_biznes()
+    if await biznes_uslub.holat_eskirdimi(message, state):
+        return
     if _bekormi(message):
         await _matn_bilan_bekor(message, state)
         return
@@ -2543,6 +2623,8 @@ async def process_bilim(message: Message, state: FSMContext) -> None:
 async def process_tahrir(message: Message, state: FSMContext) -> None:
     """FSM: egasi loyiha o'rniga o'z matnini yozdi — o'sha yuboriladi."""
     premium_biznes()
+    if await biznes_uslub.holat_eskirdimi(message, state):
+        return
     data = await state.get_data()
     await state.clear()
     if _bekormi(message):
@@ -2561,6 +2643,8 @@ async def process_tahrir(message: Message, state: FSMContext) -> None:
 async def process_vaqt(message: Message, state: FSMContext) -> None:
     """FSM: egasi avtomat ish vaqtini yozdi ("21:00-08:00")."""
     premium_biznes()
+    if await biznes_uslub.holat_eskirdimi(message, state):
+        return
     if _bekormi(message):
         await _matn_bilan_bekor(message, state)
         return
@@ -2807,8 +2891,11 @@ async def egalarni_tozala() -> int:
                 n = await database.biznes_egasini_tozala(egasi)
                 biznes_keshini_tozala(biznes_thread(egasi))
                 tozalandi += 1
-                logger.info(f"[BIZNES] tozalandi egasi={egasi} xabarlar={n} "
-                            f"(uzilgan={not ulangan})")
+                # Tozalangan ega har soatda qayta ko'riladi (qatori qoladi) —
+                # bo'sh takror INFO'ga yozilmaydi: jonli logda soatiga ~12 qator edi.
+                (logger.info if n else logger.debug)(
+                    f"[BIZNES] tozalandi egasi={egasi} xabarlar={n} "
+                    f"(uzilgan={not ulangan})")
         except Exception:
             logger.exception(f"[BIZNES] tozalash yiqildi egasi={egasi}")
     return tozalandi
@@ -2946,6 +3033,8 @@ async def process_profil(message: Message, state: FSMContext) -> None:
     """FSM: egasi profil/story uchun istagini yozdi yoki rasm yubordi.
     Natija — faqat KO'RINISH va tasdiq tugmasi."""
     premium_biznes()
+    if await biznes_uslub.holat_eskirdimi(message, state):
+        return
     data = await state.get_data()
     tur = data.get("tur")
     uid = message.from_user.id
@@ -3263,8 +3352,34 @@ def _vaqt_matni(dt) -> str:
 _TEG = re.compile(r"<[^>]+>")
 
 
-def _saqla_taklif(egasi: int, thread_id: int, tur: str, **qiymat) -> None:
-    _taklif[(egasi, thread_id)] = {"tur": tur, "t": time.time(), **qiymat}
+# Bitta model NAVBATIDA (bitta so'rov) bir nechta taklif to'planadi:
+# «Ali va Valiga salom deb yoz» da model asbobni ikki marta chaqiradi. Ilgari
+# bitta uya edi — ikkala natija «TAKLIF SAQLANDI» der, «ha» esa faqat
+# oxirgisini bajarardi. Navbat chegarasi — `holat_bloki()`: `get_openai_reply`
+# uni har so'rov boshida bir marta chaqiradi (asbob biriktirilgan har so'rovda).
+# Keyingi navbatdagi taklif eskilarini avvalgidek ALMASHTIRADI.
+_navbat: dict = {}
+
+
+def _shu_navbat(egasi: int, thread_id: int) -> list:
+    """Shu model navbatida saqlangan takliflar (boshqa navbatniki — yo'q)."""
+    royxat = _taklif.get((egasi, thread_id)) or []
+    return royxat if royxat and royxat[-1]["navbat"] == _navbat.get(egasi, 0) else []
+
+
+def _saqla_taklif(egasi: int, thread_id: int, tur: str, **qiymat) -> str:
+    """Taklifni saqlaydi. Qaytadi: asbob natijasiga qo'shimcha — shu navbatda
+    bir nechta taklif to'plangan bo'lsa modelga aytiladi, aks holda ""."""
+    yangi = {"tur": tur, "navbat": _navbat.get(egasi, 0), **qiymat}
+    royxat = list(_shu_navbat(egasi, thread_id))
+    # Aynan bir xil chaqiruv takrori — mijozga IKKI bir xil xabar ketmasin.
+    if not any({k: v for k, v in t.items() if k != "t"} == yangi for t in royxat):
+        royxat.append({**yangi, "t": time.time()})
+    _taklif[(egasi, thread_id)] = royxat
+    if len(royxat) < 2:
+        return ""
+    return (f" Shu so'rovda {len(royxat)} ta taklif kutmoqda — hammasini BITTA "
+            "xabarda so'rang: egasining bitta «ha»si hammasini bajaradi.")
 
 
 _SAVOL_QOIDASI = (" Egasi «ha» desa bot o'zi bajaradi — bu amalni qayta chaqirmang; "
@@ -3312,14 +3427,15 @@ async def _taklif_qil(egasi: int, thread_id: int, args: dict) -> str:
             return "matnni yozib bo'lmadi — egasidan aniq so'zini so'rang"
     if not matn:
         return "matn bo'sh — egasidan nima deb yozishni so'rang (yoki korsatma bering)"
-    _saqla_taklif(egasi, thread_id, "xabar", chat_id=mijoz["chat_id"], matn=matn, vaqt=vaqt)
+    yana = _saqla_taklif(egasi, thread_id, "xabar", chat_id=mijoz["chat_id"], matn=matn,
+                         vaqt=vaqt)
     qachon = _vaqt_matni(dt) if dt else "hozir"
     _, ochiq = _necha_oldin(mijoz.get("oxirgi"))
     return (f"TAKLIF SAQLANDI, HALI YUBORILMADI. Javobingiz AYNAN bitta savol bo'lsin: "
             f"«{_mijoz_nomi(mijoz)} ({_havola(mijoz)}) ga {qachon}: «{matn}» — yuboraymi?»"
             + ("" if ochiq else " va ogohlantiring: u 24 soatdan beri yozmagan — Telegram "
                "ruxsat bermasligi mumkin.")
-            + _SAVOL_QOIDASI)
+            + yana + _SAVOL_QOIDASI)
 
 
 # ── Bilim: qator raqami bilan, butun matn qayta yozilmaydi ─────────────
@@ -3357,6 +3473,12 @@ def bilim_ozgartir(bilim: str, qosh: str, qator, yangi: str, ochir) -> tuple:
 
 
 async def _bilim_taklif(egasi: int, thread_id: int, args: dict) -> str:
+    # Ikkinchi o'zgarish birinchisidan OLDINGI qator raqamlariga tayanadi —
+    # ikkalasi ketma-ket bajarilsa boshqa qator o'zgarardi yoki «shu orada
+    # o'zgardi» bo'lib yiqilardi. Bitta navbatda bitta; birinchisi qoladi.
+    if any(t["tur"] == "bilim" for t in _shu_navbat(egasi, thread_id)):
+        return ("bitta so'rovda Bilimga bitta o'zgarish: birinchisi saqlangan, bu "
+                "saqlanmadi — egasi «ha» degach uni qayta chaqiring")
     eski = await database.biznes_bilim_ol(egasi) or ""
     yangi, tavsif = bilim_ozgartir(eski, str(args.get("qosh") or ""), args.get("qator"),
                                    str(args.get("matn") or ""), args.get("ochir_qator"))
@@ -3365,9 +3487,9 @@ async def _bilim_taklif(egasi: int, thread_id: int, args: dict) -> str:
     toza, xato = database.clean_biznes_bilim(yangi)
     if xato:
         return f"saqlanmaydi: {xato}"
-    _saqla_taklif(egasi, thread_id, "bilim", eski=eski, yangi=toza, tavsif=tavsif)
+    yana = _saqla_taklif(egasi, thread_id, "bilim", eski=eski, yangi=toza, tavsif=tavsif)
     return ("TAKLIF SAQLANDI, Bilim HALI O'ZGARMADI. Javobingiz AYNAN shu bo'lsin: "
-            f"«Biznes ma'lumotlarida: {tavsif}. Saqlaymi?»" + _SAVOL_QOIDASI)
+            f"«Biznes ma'lumotlarida: {tavsif}. Saqlaymi?»" + yana + _SAVOL_QOIDASI)
 
 
 # ── Sozlamalar gap bilan ─────────────────────────────────────────────
@@ -3422,9 +3544,9 @@ async def _sozlama_taklif(egasi: int, thread_id: int, args: dict) -> str:
     else:
         return ("qaysi sozlama? rejim; chat_id+avtomat(true/false); chat_id+pauza_soat; "
                 "ish_vaqti; kutish_soniya; umumiy_pauza_soat")
-    _saqla_taklif(egasi, thread_id, "sozlama", q=q, tavsif=tavsif)
+    yana = _saqla_taklif(egasi, thread_id, "sozlama", q=q, tavsif=tavsif)
     return ("TAKLIF SAQLANDI, HALI O'ZGARMADI. Javobingiz AYNAN shu bo'lsin: "
-            f"«{tavsif[0].upper() + tavsif[1:]}. Shunday qilaymi?»" + _SAVOL_QOIDASI)
+            f"«{tavsif[0].upper() + tavsif[1:]}. Shunday qilaymi?»" + yana + _SAVOL_QOIDASI)
 
 
 async def _sozlama_qoy(egasi: int, q: dict) -> None:
@@ -3511,6 +3633,9 @@ async def holat_bloki(egasi: int) -> str:
     javob bera olmasdi. Hamma qismi bazadan (deploy'dan omon) va qisqa:
     har qism 5 tagacha, matnlar kesilgan (~200-500 token, faqat shu mavzuda).
     Bitta qism yiqilsa qolganlari baribir chiqadi."""
+    # ⚠️ Yangi model navbati shu yerda boshlanadi (`_saqla_taklif` izohi):
+    # bundan keyingi takliflar oldingi navbatnikiga QO'SHILMAYDI, almashtiradi.
+    _navbat[egasi] = _navbat.get(egasi, 0) + 1
     qismlar = []
     try:
         mijozlar = {m["chat_id"]: m for m in await database.biznes_mijozlar(egasi)}
@@ -3518,10 +3643,10 @@ async def holat_bloki(egasi: int) -> str:
         mijozlar = {}
     nom = lambda cid: _mijoz_nomi(mijozlar[cid]) if cid in mijozlar else "Ismsiz"  # noqa: E731
 
-    t = _taklif.get(next((k for k in _taklif if k[0] == egasi), None))
-    if t and time.time() - t["t"] <= _TAKLIF_TTL:
-        qismlar.append("Tasdiq kutayotgan taklif: " + (
-            t.get("tavsif") or f"{nom(t['chat_id'])} ga «{t['matn'][:150]}»"))
+    royxat = _taklif.get(next((k for k in _taklif if k[0] == egasi), None)) or []
+    if royxat and time.time() - royxat[-1]["t"] <= _TAKLIF_TTL:
+        qismlar.append("Tasdiq kutayotgan taklif: " + "; ".join(
+            t.get("tavsif") or f"{nom(t['chat_id'])} ga «{t['matn'][:150]}»" for t in royxat))
     bolimlar = (
         ("Javob kutayotgan suhbatdoshlar", lambda: database.biznes_javobsizlar(
             24 * 60, 0, owner_id=egasi),
@@ -3564,15 +3689,26 @@ async def tasdiq_ushla(message: Message) -> bool:
         return False
     from handlers.messages import _thread_key  # ⚠️ tsiklik
     egasi, mavzu = message.from_user.id, _thread_key(message)
-    t = _taklif.pop((egasi, mavzu), None)
-    if t is None or time.time() - t["t"] > _TAKLIF_TTL:
+    royxat = _taklif.pop((egasi, mavzu), None)
+    if not royxat or time.time() - royxat[-1]["t"] > _TAKLIF_TTL:
         return False
     tur = javob_turi(message.text)
     if tur is None:
         return False            # tuzatish yoki boshqa gap — taklif eskirdi, AI'ga
     premium_biznes()
-    natija = (await _taklifni_bajar(egasi, mavzu, t) if tur == "ha"
-              else "Bekor qildim — hech narsa yuborilmadi va o'zgarmadi.")
+    if tur == "ha":
+        # Hammasi tartib bilan; har birining natijasi ALOHIDA qator — bittasi
+        # yiqilsa qolganlari baribir bajariladi va yolg'on «yuborildi» yo'q.
+        natijalar = []
+        for t in royxat:
+            try:
+                natijalar.append(await _taklifni_bajar(egasi, mavzu, t))
+            except Exception as e:
+                logger.warning(f"[BIZNES] taklif bajarilmadi egasi={egasi} tur={t['tur']}: {e}")
+                natijalar.append("❗ Bajarilmadi (texnik xato) — qaytadan ayting.")
+        natija = "\n".join(natijalar)
+    else:
+        natija = "Bekor qildim — hech narsa yuborilmadi va o'zgarmadi."
     await message.answer(natija)
     # Tarixga — keyingi savolda model nima bo'lganini bilsin.
     await safe_update_history(egasi, message.text, role="user", thread_id=mavzu)

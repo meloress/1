@@ -491,7 +491,10 @@ async def _yopish() -> None:
     va 5 s bilan cheklangan — bittasi osilsa ham boshqalari yopiladi, Railway
     esa konteynerni kutib turmaydi."""
     from handlers import eski_bot, guest, navbatchi
-    for nom, fn in (("eski bot", eski_bot.toxtat),
+    # Biznes buferlari BIRINCHI: kutayotgan mijoz xabari faqat RAM'da — tarixga
+    # yozilmasa deploy uni izsiz yo'qotadi (javob yo'q, «javob kutmoqda»da ham yo'q).
+    for nom, fn in (("biznes buferlari", biznes_module.buferlarni_saqla),
+                    ("eski bot", eski_bot.toxtat),
                     ("navbatchi", navbatchi.toxtat_hammasi),
                     ("matn sessiyasi", messages_module.close_http_session),
                     ("mehmon sessiyasi", getattr(guest, "close_http_session", None))):
