@@ -211,6 +211,22 @@ async def main():
         print(f"     kutilgan: {sorted(kutilgan - ISTISNO)}")
         print(f"     bor     : {sorted(bor)}")
 
+    # ── 9) A → B → A: uchinchisi BAJARILADI ───────────────────────
+    # Blokla → blokdan chiqar → yana blokla (10 soniya ichida): uchinchi
+    # so'rov birinchisi bilan aynan bir xil, shuning uchun uning eski
+    # javobi qaytardi — panel «Bloklandi» derdi, odam esa bloksiz qolardi.
+    app = yasa()
+    async with TestClient(TestServer(app)) as c:
+        await c.post("/amal", json={"ban": True})
+        await c.post("/amal", json={"ban": False})
+        u = await c.post("/amal", json={"ban": True})
+        check(9, "almashtirgich: A → B → A — uchinchisi ham bajariladi",
+              BAJARILDI == [{"ban": True}, {"ban": False}, {"ban": True}]
+              and (await u.json()) == {"soni": 3})
+        t = await c.post("/amal", json={"ban": True})
+        check("9b", "shundan keyingi AYNAN takror esa yutiladi (ikki bosish himoyasi joyida)",
+              len(BAJARILDI) == 3 and (await t.json()) == {"soni": 3})
+
     # ── 8) Kalitlar cheksiz o'smaydi ──────────────────────────────
     # `web/auth.py::_urinishlar` bir marta shu xatoni qilgan: har yangi
     # IP abadiy kalit qoldirardi.

@@ -392,6 +392,10 @@ async def broadcast_segment_callback(query: CallbackQuery, state: FSMContext):
             "bir nechtasi ham bo'ladi (probel, vergul yoki yangi qatordan "
             "ajratib). Bir martada 50 tagacha.</blockquote>",
             parse_mode=ParseMode.HTML)
+        # ⚠️ segment YOZILADI: yozilmaganda oldingi bosishdan qolgan «all»
+        # turardi va tanlangan 3 kishilik xabarni «Keyinroq yuborish» HAMMAGA
+        # rejalashtirardi (u faqat all/free/premium ni qabul qiladi).
+        await state.update_data(segment="pick")
         await state.set_state(BroadcastStates.waiting_for_recipients)
         return
 

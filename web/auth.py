@@ -283,6 +283,7 @@ def bir_marta(handler):
         # `request.json()` shundan keyin ham ishlaydi.
         tana = await request.read()
         kalit = _bir_marta_kalit(request, tana)
+        guruh = f'{request.get("user_id")}|{request.path_qs}'
         _bir_marta_tozala()
 
         # ⭐ QULF — ishning YARMI SHU YERDA. Haqiqiy ikki bosishda
@@ -304,8 +305,15 @@ def bir_marta(handler):
             # vazifasi «ikki marta BAJARILMASIN», «ikki marta
             # URINILMASIN» emas.
             if 200 <= javob.status < 300:
+                # ⚠️ Shu yo'ldagi BOSHQA tanali eski javoblar o'chiriladi.
+                # Almashtirgichda (blokla → chiqar → yana blokla) uchinchi
+                # so'rov birinchisi bilan aynan bir xil: uning eski javobi
+                # qaytib, panel «Bloklandi» derdi, amal esa bajarilmasdi.
+                for k in [k for k, v in _natijalar.items()
+                          if k != kalit and len(v) > 4 and v[4] == guruh]:
+                    _natijalar.pop(k, None)
                 _natijalar[kalit] = (time.time(), javob.status,
-                                     javob.body, javob.content_type)
+                                     javob.body, javob.content_type, guruh)
             return javob
     return wrapper
 

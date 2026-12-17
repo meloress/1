@@ -45,4 +45,57 @@ for matn in (broadcast._VAQT_SORASH, broadcast._VAQT_XATO):
         assert database.parse_run_at(misol) is not None, f"matndagi misol ishlamaydi: {misol}"
 print("[3] so'rov va xato matnidagi har misol haqiqatan ishlaydi OK")
 
-print("\npanel_mayda: barcha tekshiruvlar o'tdi (3/3).")
+
+
+def check(n, nom, shart):
+    assert shart, f"[{n}] {nom} — YIQILDI"
+    print(f"[{n}] {nom} OK")
+
+
+# ── 4) «Tanlangan odamlarga» tarqatma: segment yoziladi ───────────
+# Yozilmaganda (a) jurnalda «? · 3 kishiga yetdi» chiqardi; (b) admin oldin
+# «Hammaga»ni bosgan bo'lsa eski qiymat qolib, tanlangan 3 kishilik xabarni
+# «Keyinroq yuborish» HAMMAGA rejalashtirib yuborardi.
+import asyncio                                   # noqa: E402
+from types import SimpleNamespace as NS          # noqa: E402
+
+
+class _State:
+    def __init__(self):
+        # "segment" — oldingi bosishdan qolgan qiymat
+        self.data = {"segment": "all", "src_chat_id": 1, "src_message_id": 2}
+
+    async def update_data(self, **kw):
+        self.data.update(kw)
+
+    async def set_state(self, s):
+        self.data["_holat"] = s
+
+    async def get_data(self):
+        return dict(self.data)
+
+
+async def _ruxsat(q):
+    return True
+
+
+async def _hech(*a, **k):
+    return None
+
+broadcast.require_admin_or_deny_query = _ruxsat
+st = _State()
+q = NS(data="bcast:seg:pick", from_user=NS(id=1), answer=_hech, message=NS(answer=_hech))
+asyncio.run(broadcast.broadcast_segment_callback(q, st))
+check(4, "«Tanlangan odamlarga»: segment=pick yoziladi (eski «Hammaga» qolmaydi)",
+      st.data.get("segment") == "pick")
+
+# ── 5-6) Jurnal: foydalanuvchi shikoyati xom JSON bo'lib chiqmaydi ─
+from web import api                              # noqa: E402
+xom = '{"reported_chat_id": null, "text": "Bot javob bermayapti, \\"salom\\" desam ham"}'
+check(5, "user_report: jurnalda xom JSON emas, xabar matni ko'rinadi",
+      api._tafsilot("user_report", xom) == 'Bot javob bermayapti, "salom" desam ham')
+check(6, "user_report: kesilgan (yaroqsiz) JSON'dan ham matn olinadi",
+      api._tafsilot("user_report", '{"reported_chat_id": null, "text": "Juda uzun shikoyat mat')
+      == "Juda uzun shikoyat mat")
+
+print("\npanel_mayda: barcha tekshiruvlar o'tdi (6/6).")

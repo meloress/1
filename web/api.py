@@ -1091,8 +1091,18 @@ def _tafsilot(amal: str, xom: Optional[str]) -> Optional[str]:
 
     elif amal == "user_report":
         # Foydalanuvchi xabari JSON bo'lib yoziladi — jurnalda uning
-        # xom shakli chiqmasin, lekin yo'qolmasin ham.
-        return t[:120]
+        # xom shakli chiqmasin, lekin yo'qolmasin ham. Yozuv bazada kesilgan
+        # bo'lishi mumkin (yaroqsiz JSON) — unda matn naqsh bilan olinadi.
+        try:
+            return str(json.loads(t).get("text") or "")[:120] or None
+        except Exception:
+            m = re.search(r'"text":\s*"((?:[^"\\]|\\.)*)', t)
+            if not m:
+                return t[:120]
+            try:
+                return json.loads(f'"{m.group(1)}"')[:120]
+            except Exception:
+                return m.group(1)[:120]
 
     return t
 
