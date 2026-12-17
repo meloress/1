@@ -660,12 +660,27 @@ async def broadcast_later_callback(query: CallbackQuery, state: FSMContext):
         return
     await query.answer()
     await state.set_state(BroadcastStates.waiting_for_schedule)
-    await query.message.answer(
-        "🕒 <b>Qachon yuborilsin?</b>\n\n"
-        "<blockquote>Masalan: <code>ertaga 09:00</code>, "
-        "<code>2 soatdan keyin</code>, <code>2026-09-10 18:30</code>.</blockquote>\n\n"
-        "«bekor» — bekor qilish.",
-        parse_mode=ParseMode.HTML)
+    await query.message.answer(_VAQT_SORASH.format(_vaqt_namunasi()),
+                               parse_mode=ParseMode.HTML)
+
+
+# ⚠️ Matndagi misol PARSER QABUL QILADIGAN yagona shaklda (`parse_run_at`:
+# YYYY-MM-DD HH:MM, kelajakda, 31 kundan uzoq emas). Ilgari «ertaga 09:00» va
+# «2 soatdan keyin» ko'rsatilardi — parser ikkalasini ham rad etar, xato matni
+# esa yana o'sha misolni takrorlardi. Sana qotirilmaydi: eskirgan misol ham
+# «o'tgan vaqt» deb rad etiladi.
+_VAQT_SORASH = ("🕒 <b>Qachon yuborilsin?</b>\n\n"
+                "<blockquote>Sana va vaqtni shu ko'rinishda yozing (Toshkent vaqti): "
+                "<code>{}</code></blockquote>\n\n"
+                "«bekor» — bekor qilish.")
+_VAQT_XATO = ("⚠️ Vaqtni tushunmadim. Shu ko'rinishda yozing: <code>{}</code>\n"
+              "<blockquote>O'tgan vaqt va bir oydan uzoq sana qabul qilinmaydi.</blockquote>")
+
+
+def _vaqt_namunasi() -> str:
+    from datetime import datetime, timedelta
+    ertaga = datetime.now(database_module.TASHKENT_TZ) + timedelta(days=1)
+    return ertaga.strftime("%Y-%m-%d 09:00")
 
 
 async def process_broadcast_schedule(message: Message, state: FSMContext):
@@ -684,10 +699,8 @@ async def process_broadcast_schedule(message: Message, state: FSMContext):
     # ikkinchi parser yozishning ma'nosi yo'q.
     run_at = database_module.parse_run_at(raw)
     if run_at is None:
-        await message.answer(
-            "⚠️ Vaqtni tushunmadim. Masalan: <code>ertaga 09:00</code> "
-            "yoki <code>2026-09-10 18:30</code>.",
-            parse_mode=ParseMode.HTML)
+        await message.answer(_VAQT_XATO.format(_vaqt_namunasi()),
+                             parse_mode=ParseMode.HTML)
         return
 
     data = await state.get_data()

@@ -3878,9 +3878,15 @@ async def reset_user_quota(user_id: int) -> None:
     if pool is None:
         await create_db_pool()
     today_tashkent = datetime.now(TASHKENT_TZ).date()
+    # Ball BILAN BIRGA hamma kunlik sanoq (fayl, rasm, tadqiqot, biznes): panel
+    # «bugungi limitini qaytadan to'liq oladi» deydi. Ustun nomlari `DAILY_COUNTERS`
+    # dan — yangi sanoq qo'shilsa bu yer o'zi yangilanadi (nomlar koddagi
+    # o'zgarmas lug'atdan, foydalanuvchi ma'lumoti emas).
+    sanoqlar = "".join(f", {ustun} = 0" for ustun, _sana, _kalit in DAILY_COUNTERS.values())
     async with pool.acquire() as conn:
         await conn.execute(
-            'UPDATE users SET daily_requests_used = 0, daily_usage_date = $2 WHERE user_id = $1',
+            f'UPDATE users SET daily_requests_used = 0{sanoqlar}, daily_usage_date = $2 '
+            'WHERE user_id = $1',
             user_id, today_tashkent,
         )
 
@@ -4983,7 +4989,7 @@ def clean_promo_spec(code, days, max_uses, expires_raw):
     xom = str(expires_raw or "").strip()
     if xom and xom != "-":
         try:
-            kun = datetime.strptime(xom, "%Y-%m-%d")
+            sana = datetime.strptime(xom, "%Y-%m-%d")   # `kun` EMAS: u — kunlar soni
         except ValueError:
             return None, "MUDDAT formati: YYYY-MM-DD yoki «-»."
         # ⚠️ TANLANGAN KUNNING OXIRI, TOSHKENT VAQTI BILAN.
@@ -4999,7 +5005,7 @@ def clean_promo_spec(code, days, max_uses, expires_raw):
         # 23:59:59 — kun oxiri. Sekund aniqligi yetarli: kod sotib olish
         # emas, sovg'a; yarim tunda bir sekundlik teshik hech kimga
         # ta'sir qilmaydi, «bir kun yo'qoldi» esa har safar ta'sir qiladi.
-        expires_at = kun.replace(hour=23, minute=59, second=59,
+        expires_at = sana.replace(hour=23, minute=59, second=59,
                                  tzinfo=TASHKENT_TZ)
         # Kechagi sana bilan yaratilgan kod — darhol o'lik kod: admin uni
         # ro'yxatda «Faol» deb ko'radi, foydalanuvchi esa ishlatolmaydi.

@@ -147,6 +147,11 @@ def main() -> None:
     kelasi = (datetime.datetime.now(TASHKENT) + datetime.timedelta(days=30)).date()
     spec, xato = db.clean_promo_spec("TEST", 7, 5, kelasi.isoformat())
     assert not xato, xato
+    # ⚠️ KUN — butun son bo'lib qoladi. `kun` o'zgaruvchisi muddat sanasi uchun
+    # qayta ishlatilgan edi: muddatli kod `days INT` ustuniga datetime yozishga
+    # urinib, panelda 500 berardi (87567f2 dan beri muddatli promokod
+    # yaratib bo'lmagan; soxta `create_promo_code` turni bilmaydi).
+    assert spec[1] == 7 and type(spec[1]) is int, f"kun buzildi: {spec[1]!r}"
     muddat = spec[3].astimezone(TASHKENT)
     assert (muddat.date(), muddat.hour, muddat.minute, muddat.second) == \
         (kelasi, 23, 59, 59), muddat
@@ -252,7 +257,38 @@ def main() -> None:
         "buni hech narsa aytmaydi")
     print("[12] CONCURRENTLY parametrsiz, yaroqsiz indeks qayta quriladi OK")
 
-    print("\npanel raqamlari: barcha tekshiruvlar o'tdi (12/12).")
+    # ── 13) «Kvotani tiklash» HAMMA kunlik sanoqni tiklaydi ──────
+    # Panel «Bugungi sanoqlar nolga tushirilsinmi? Foydalanuvchi bugungi
+    # limitini qaytadan to'liq oladi» deb so'raydi, funksiya esa faqat ballni
+    # (`daily_requests_used`) nollardi: «Fayl 2/2», «Rasm 3/3» o'z joyida
+    # qolar, odam yana rad etilar, auditda esa «Kvota tiklandi» turardi.
+    import asyncio
+    from contextlib import asynccontextmanager
+    from core.config import DAILY_COUNTERS
+
+    class _Ulanish:
+        sorovlar = []
+
+        async def execute(self, sql, *a):
+            _Ulanish.sorovlar.append(sql)
+
+    class _Hovuz:
+        @asynccontextmanager
+        async def acquire(self):
+            yield _Ulanish()
+
+    asl_hovuz, db.pool = db.pool, _Hovuz()
+    try:
+        asyncio.run(db.reset_user_quota(5))
+    finally:
+        db.pool = asl_hovuz
+    sql = _Ulanish.sorovlar[0]
+    assert "daily_requests_used = 0" in sql
+    yoq = [ustun for ustun, _sana, _kalit in DAILY_COUNTERS.values() if f"{ustun} = 0" not in sql]
+    assert not yoq, f"«Kvotani tiklash» bu sanoqlarni tiklamaydi: {yoq}"
+    print("[13] kvotani tiklash: ball va hamma kunlik sanoq (fayl, rasm, …) nolga tushadi OK")
+
+    print("\npanel raqamlari: barcha tekshiruvlar o'tdi (13/13).")
 
 
 if __name__ == "__main__":

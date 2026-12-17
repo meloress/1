@@ -1,0 +1,48 @@
+"""Admin tomonidagi mayda, lekin ko'zga tashlanadigan nomuvofiqliklar.
+Ishga tushirish: python tests/test_panel_mayda.py
+
+  ⛔️ jurnal ikonkasi panelda yo'q kalitga qaraydi — qator nuqta bilan chiqadi;
+  ⛔️ «Keyinroq yuborish» ko'rsatgan namunani parser o'zi rad etadi: admin
+     «ertaga 09:00» deb yozadi, javob — «Vaqtni tushunmadim. Masalan: ertaga
+     09:00», aylana bo'ylab.
+
+Baza va tarmoq yo'q.
+"""
+
+import os
+import re
+import sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pathlib import Path
+
+from core.config import AUDIT_ACTIONS, AUDIT_ESKI
+from db import database
+from handlers.admin import broadcast
+from tests._manba import js_kod
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# 1) Har audit amalining ikonkasi panelda BOR
+js = js_kod((ROOT / "web" / "static" / "panel.js").read_text(encoding="utf-8"))
+blok = js[js.index("var IKONKA = {"):]
+blok = blok[:blok.index("};")]
+panelda = set(re.findall(r"^\s*([a-z_0-9]+):\s*'", blok, flags=re.M))
+kerak = {ikonka for _nom, ikonka in {**AUDIT_ACTIONS, **AUDIT_ESKI}.values()}
+assert len(panelda) > 10, f"IKONKA ro'yxati o'qilmadi: {panelda}"
+yoq = sorted(kerak - panelda)
+assert not yoq, f"jurnal ikonkasi panelda yo'q (qator nuqta bilan chiqadi): {yoq}"
+print(f"[1] audit ikonkalarining hammasi ({len(kerak)} ta) panelda bor OK")
+
+# 2) Rejalashtirish so'rovidagi namuna — parser QABUL QILADIGAN shaklda
+namuna = broadcast._vaqt_namunasi()
+assert database.parse_run_at(namuna) is not None, f"namunani parser rad etadi: {namuna}"
+print(f"[2] «Keyinroq yuborish» namunasi ({namuna}) parserdan o'tadi OK")
+
+# 3) Va'da qilinmaydigan shakllar matnda YO'Q
+for matn in (broadcast._VAQT_SORASH, broadcast._VAQT_XATO):
+    assert "{}" in matn and "ertaga" not in matn and "soatdan keyin" not in matn, matn
+    for misol in re.findall(r"<code>(.*?)</code>", matn.format(namuna)):
+        assert database.parse_run_at(misol) is not None, f"matndagi misol ishlamaydi: {misol}"
+print("[3] so'rov va xato matnidagi har misol haqiqatan ishlaydi OK")
+
+print("\npanel_mayda: barcha tekshiruvlar o'tdi (3/3).")

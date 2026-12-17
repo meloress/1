@@ -1069,7 +1069,7 @@ AUDIT_ACTIONS: Dict[str, tuple[str, str]] = {
     # va kim kuzatuvga qo'shilgani hech qayerda qolmasdi. Panel yozadi.
     "maintenance":       ("Texnik ta'til",              "tatil"),
     "biznes_avtomat":    ("Business Avtomat o'chirgichi", "tatil"),
-    "export":            ("Ma'lumot eksporti",         "yuklash"),
+    "export":            ("Ma'lumot eksporti",         "eksport"),
     "watch_add":         ("Kuzatuvga qo'shildi",        "kuzatuv"),
     "watch_remove":      ("Kuzatuvdan olindi",          "kuzatuv_ol"),
     "watch_group":       ("Kuzatuv guruhi o'zgartirildi", "kuzatuv"),
