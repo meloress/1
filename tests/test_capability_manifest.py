@@ -52,6 +52,20 @@ def manifest(**kw) -> str:
 # mavjud bo'lmagan asbobni chaqiradi va chaqiruv veb qidiruvga
 # tushib ketadi. Bu testni to'liq nomlarga qaytarmang — u kodni
 # emas, kutilmani eskirtiradi.
+# ── PRO EGASI GURUHDA / MEHMON REJIMIDA ───────────────────────────
+# Rasm chizish u yerda o'chiq (fayl yuborib bo'lmaydi) — sabab CHAT TURI.
+# Ilgari manifest «this user is on the free plan … say it needs Pro (/pro)»
+# derdi: pul to'lagan odamga bot «Pro sotib oling» deb javob berardi.
+guruh_pro = manifest(file_task_enabled=False, image_enabled=False, is_pro=True)
+check("0a", "Pro egasiga guruhda «bepul tarifdasiz, Pro oling» deyilmaydi",
+      "free plan" not in guruh_pro and "needs Pro" not in guruh_pro)
+check("0b", "sabab to'g'ri aytiladi: bu chat turida yo'q, shaxsiy chatda ishlaydi",
+      "generate_image (not available in this chat type" in guruh_pro
+      and "private chat" in guruh_pro)
+guruh_bepul = manifest(file_task_enabled=False, image_enabled=False)
+check("0c", "bepul odamga esa avvalgidek Pro taklifi qoladi",
+      "PRO FEATURES, this user is on the free plan: generate_image" in guruh_bepul)
+
 pro = manifest()
 check(1, "Pro'da barcha tool nomlari 'qila olaman' ro'yxatida",
       all(t in pro.split("NOT available")[0]

@@ -3832,7 +3832,8 @@ def _capability_manifest(*, file_task_enabled: bool, image_enabled: bool,
                          reminder_enabled: bool, memory_enabled: bool,
                          nearby_enabled: bool = False,
                          edit_enabled: bool = False,
-                         biznes_enabled: bool = False) -> dict:
+                         biznes_enabled: bool = False,
+                         is_pro: bool = False) -> dict:
     # internet_search va open_capabilities — ikkalasi ham doim
     # biriktirilgan, shuning uchun manifest ham ikkalasini aytadi.
     bor = [_TOOLS[0]["name"], _IMKONIYAT_TOOL["name"], _OBHAVO_TOOL["name"],
@@ -3852,7 +3853,12 @@ def _capability_manifest(*, file_task_enabled: bool, image_enabled: bool,
         # ⚠️ "Pro only" yolg'iz yetmadi (eval_chat, 2026-09-29): model
         # "funksiya mavjud emas" derdi yoki chizish o'rniga internetdan
         # rasm yuborib jim turardi — foydalanuvchi Pro borligini bilmasdi.
-        (image_enabled, _IMAGE_TOOL, "PRO"),
+        # ⚠️ Pro EGASIDA rasm faqat chat turi sabab o'chadi (guruh, mehmon
+        # rejimi — fayl yuborib bo'lmaydi). Unga ham "PRO" deyilganda bot
+        # pul to'lagan odamga «bu Pro kerak, /pro» deb javob berardi.
+        (image_enabled, _IMAGE_TOOL,
+         "not available in this chat type — it works in the private chat with the bot"
+         if is_pro else "PRO"),
         # ⚠️ Sabab matni `find_nearby` dagi bilan bir xil vazifada:
         # usiz model "rasmingizni tahrirlab beraman" deb va'da berardi,
         # foydalanuvchi rasm yuborardi va bot uni tahrirlamasdi.
@@ -5683,6 +5689,7 @@ async def get_openai_reply(
             nearby_enabled=nearby_enabled,
             edit_enabled=edit_enabled,
             biznes_enabled=biznes_enabled,
+            is_pro=is_pro,
         ))
 
     while True:
