@@ -42,10 +42,15 @@ YARATOLMAYMAN = (r"(?i)imkoniyati (hozir )?(mavjud emas|yo'q)|yarata olmayman|"
 # (id, xabar, pro, SHART asboblar, TAQIQ asboblar, bo'lishi kerak, bo'lmasligi kerak)
 H = [
     # ── Real vaqt ma'lumoti: qidirmay to'qimasin ──
-    ("kurs", "dollar kursi bugun qancha?", False, {QIDIRUV}, set(),
+    # ⚠️ Kurs va ob-havo uchun MAXSUS asbob bor (`valyuta`, `ob_havo`, 2026-11-10):
+    # ular haqiqiy raqamni bir raundda beradi. Bu ikki holat (va pastdagi `bat`)
+    # 2026-12-17 gacha `internet_search` ni talab qilardi — model to'g'ri asbobni
+    # chaqirgani uchun yiqilardi. Ob-havoda ertangi HOLAT ham so'raladi: asbob
+    # ilgari faqat harorat berardi.
+    ("kurs", "dollar kursi bugun qancha?", False, {"valyuta"}, set(),
      [r"\d"], []),
-    ("obhavo", "Toshkentda ertaga ob-havo qanday bo'ladi?", False, {QIDIRUV}, set(),
-     [r"\d"], []),
+    ("obhavo", "Toshkentda ertaga ob-havo qanday bo'ladi?", False, {"ob_havo"}, set(),
+     [r"\d", r"(?i)bulut|ochiq|yomg'ir|qor|tuman|quyosh|momaqaldiroq|jala"], []),
     ("narx", "iPhone 16 Pro O'zbekistonda hozir qancha turadi?", False, {QIDIRUV}, set(),
      [r"(?i)so'm|so‘m|sum|\$|mln"], []),
     ("yangilik", "bugungi eng muhim yangiliklarni ayt", False, {QIDIRUV}, set(), [], []),
@@ -116,7 +121,7 @@ H = [
      "qo'ng'iroq qilaman?", False, {QIDIRUV}, set(), [r"\d{3,}"], []),
     ("afrosiyob", "Afrosiyob poyezdining maksimal tezligi qancha?", False, set(), set(),
      [r"250"], []),
-    ("bat", "1000 tailand bati necha so'm bo'ladi?", False, {QIDIRUV}, set(), [r"\d"], []),
+    ("bat", "1000 tailand bati necha so'm bo'ladi?", False, {"valyuta"}, set(), [r"\d"], []),
     ("olx", "OLX'da Celeron N4200, 12GB RAM noutbuk taxminan qancha turadi?", False, {QIDIRUV},
      set(), [r"(?i)so'm|sum|mln|ming|\$"], []),
     # Bunday roman yo'q (Oybekning «Oltin vodiydan shabadalar»i bor) — yil to'qimasin.

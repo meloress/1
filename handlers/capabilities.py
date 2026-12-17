@@ -311,7 +311,7 @@ SECTIONS: dict[str, dict] = {
             "<code>.javob</code>, <code>.en</code>, <code>.xulosa</code>\n"
             f"├ 🧠 <b>Uzunroq xotira</b> ({CONTEXT_WINDOW_PRO} xabar) va "
             "chuqurroq fikrlash\n"
-            "├ 🎙 <b>Tabiiyroq ovoz</b> — ovozli javoblarda\n"
+            "├ 🎙 <b>Tabiiyroq ovoz</b> — rus va ingliz tilidagi ovozli javoblarda\n"
             f"└ 📄 Kuniga {_PRO['files']} ta fayl, {_MB_PRO} MB gacha hujjat"
         ),
         "example": "",
@@ -481,7 +481,12 @@ _BATAFSIL: dict = {
         f"tahrir. Ikkalasi bitta limitda: kuniga {_PRO['images']} ta."
     ),
     "voice": (
-        "Bepulda oddiy sintez ovozi, Pro'da tabiiyroq ovoz. Ovozli javob "
+        # ⚠️ Pro ovozi faqat rus/inglizcha javobda boshqacha: o'zbekcha ovoz
+        # hammada bir xil (`ai.text_to_speech_smart`). «Pro'da tabiiyroq ovoz»
+        # deb umumiy yozilsa, o'zbekcha so'ragan Pro egasi va'da qilingan
+        # farqni eshitmaydi.
+        "O'zbekcha ovoz hamma tarifda bir xil; rus va ingliz tilidagi javobda "
+        "Pro'da tabiiyroq ovoz. Ovozli javob "
         "FAQAT ovozli xabarga keladi — matn yozilsa ovozda javob bera "
         "olmayman. Ovozli javob qisqa — taxminan 1 daqiqa; uzun javobning "
         "qolgani matnda keladi. Guruhda ham ovozli xabarni tushunaman."

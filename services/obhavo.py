@@ -42,6 +42,10 @@ _WMO = {
     95: ("Momaqaldiroq", "m"), 96: ("Do'lli momaqaldiroq", "m"), 99: ("Do'lli momaqaldiroq", "m"),
 }
 _HAFTA = ("Du", "Se", "Ch", "Pa", "Ju", "Sh", "Ya")
+# Belgi turi → so'z: soatlik va kunlik prognoz holatda faqat turni saqlaydi
+# (karta ikonkasi uchun), model o'qiydigan matnga esa so'z kerak.
+_TUR_SOZI = {"q": "ochiq", "qb": "qisman bulutli", "b": "bulutli", "t": "tuman",
+             "y": "yomg'ir", "qr": "qor", "m": "momaqaldiroq"}
 
 
 def _holat(kod) -> tuple:
@@ -124,8 +128,12 @@ async def ob_havo(joy: str) -> dict:
 def matn(d: dict) -> str:
     """Odam o'qiydigan qisqa ko'rinish: model uchun ham, vidjet chizilmagan
     joyda zaxira uchun ham — raqamlar bitta manbadan."""
-    soat = ", ".join(f"{s[0]} {s[2]}°" for s in d["s2"])
-    kun = "; ".join(f"{x[0]}: {x[3]}…{x[2]}°" for x in d["k3"])
+    # Holat SO'Z bilan ham yoziladi: ilgari faqat harorat bor edi va «ertaga
+    # yomg'ir yog'adimi?» savoliga asbob javobida yog'in haqida hech narsa
+    # yo'q edi (vidjet ikonkasi o'chiq) — model uydirar edi.
+    soat = ", ".join(f"{s[0]} {s[2]}° {_TUR_SOZI.get(s[1], '')}".rstrip() for s in d["s2"])
+    kun = "; ".join(f"{x[0]}: {x[3]}…{x[2]}°" + (f", {_TUR_SOZI[x[1]]}" if x[1] in _TUR_SOZI else "")
+                    for x in d["k3"])
     return (f"🌤 {d['j']} — {d['v']} holatiga\n"
             f"Hozir {d['h']}°, {d['s'].lower()} (his qilinadi {d['f']}°). "
             f"Shamol {d['w']} km/soat, namlik {d['nm']}%.\n"

@@ -479,6 +479,15 @@ check(49, "asbob: konvertatsiyani KOD hisoblaydi, rasmiy kurs ekani aytiladi, ka
       "100 USD = 1 199 410 so'm" in vm and "RASMIY" in vm and "1-2 gap" in vm
       and out and out[0]["tur"] == "valyuta" and out[0]["d"]["r"][0][0] == "USD")
 gv = asyncio.run(ai._run_valyuta_task({"kodlar": ["XYZ"]}, None))
+# ⚠️ `dan`/`ga` berilmasa yoki kod bo'lmasa («dollar») ikkalasi ham jimgina
+# so'mga aylanib, «KONVERTATSIYA (AYNAN shuni yozing): 100 so'm = 100 so'm»
+# chiqardi — model esa buni buyruq deb o'qiydi.
+vb = asyncio.run(ai._run_valyuta_task({"kodlar": ["USD"], "summa": 100}, None))
+vn = asyncio.run(ai._run_valyuta_task(
+    {"kodlar": ["USD"], "summa": 100, "dan": "dollar", "ga": "so'm"}, None))
+check("49a", "asbob: `dan` berilmasa yagona kod olinadi; kod bo'lmagan `dan` — ma'nosiz qator yo'q, sababi aytiladi",
+      "100 USD = 1 199 410 so'm" in vb
+      and "so'm = " not in vn.split("KONVERTATSIYA")[-1][:40] and "uch harfli" in vn)
 
 
 async def _yukla_ishlamaydi():

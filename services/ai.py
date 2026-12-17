@@ -4710,8 +4710,18 @@ async def _run_namoz_task(args: dict, vidjet_out: Optional[list]) -> str:
 
 async def _run_valyuta_task(args: dict, vidjet_out: Optional[list]) -> str:
     kodlar = valyuta.toza_kodlar(args.get("kodlar"))
-    dan = (valyuta.toza_kodlar([args.get("dan")]) or ["UZS"])[0]
-    ga = (valyuta.toza_kodlar([args.get("ga")]) or ["UZS"])[0]
+    # ⚠️ «Berilmagan» va «kod emas» («dollar») bu yerda FARQLANADI. Ilgari
+    # ikkalasi ham jimgina so'mga aylanardi va pastda «KONVERTATSIYA (AYNAN
+    # shuni yozing): 100 so'm = 100 so'm» chiqardi — model buni buyruq deb o'qiydi.
+    xom_dan, xom_ga = args.get("dan"), args.get("ga")
+    dan = (valyuta.toza_kodlar([xom_dan]) or [None])[0]
+    ga = (valyuta.toza_kodlar([xom_ga]) or [None])[0]
+    tushunilmadi = [str(x) for x, kod in ((xom_dan, dan), (xom_ga, ga))
+                    if x and kod is None and str(x).strip().upper() != "UZS"]
+    # Faqat summa va bitta valyuta berilgan: «100 dollar necha so'm» — o'sha kod.
+    if dan is None and not xom_dan and len(kodlar) == 1 and ga != kodlar[0]:
+        dan = kodlar[0]
+    dan, ga = dan or "UZS", ga or "UZS"
     # Konvertatsiya valyutasi ro'yxatda ham bo'lsin — karta uni ko'rsatsin.
     for c in (dan, ga):
         if c != "UZS" and c not in kodlar:
@@ -4733,7 +4743,12 @@ async def _run_valyuta_task(args: dict, vidjet_out: Optional[list]) -> str:
         qismlar.append(f"Topilmadi: {', '.join(yoq)}.")
     summa = args.get("summa")
     if isinstance(summa, (int, float)) and not isinstance(summa, bool) and summa > 0:
-        natija = valyuta.hisobla(k, float(summa), dan, ga)
+        natija = None if (tushunilmadi or dan == ga) else valyuta.hisobla(
+            k, float(summa), dan, ga)
+        if tushunilmadi:
+            qismlar.append(f"Konvertatsiya hisoblanmadi: {', '.join(tushunilmadi)} — valyuta "
+                           "kodi emas. `dan` va `ga` uch harfli kod bo'lsin (USD, EUR, "
+                           "RUB, UZS); asbobni shunday qayta chaqiring.")
         if natija is not None:
             nomi = lambda c: "so'm" if c == "UZS" else c
             qismlar.append(f"KONVERTATSIYA (kod hisobladi, AYNAN shuni yozing): "
