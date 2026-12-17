@@ -375,6 +375,19 @@ async def _load_from_db(chat_id: int, limit: int = _STORE_LIMIT,
     return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
 
 
+async def oxirgi_xabar_vaqti(chat_id: int, thread_id: int = 0):
+    """Shu suhbatdagi oxirgi xabar vaqti (unix soniya) yoki None.
+    24 soatlik tozalash deploydan keyin shunga qaraydi (RAM bo'sh bo'ladi)."""
+    pool = await _pool()
+    async with pool.acquire() as conn:
+        vaqt = await conn.fetchval(
+            """SELECT created_at FROM chat_messages
+               WHERE chat_id = $1 AND thread_id = $2
+               ORDER BY id DESC LIMIT 1""",
+            chat_id, thread_id)
+    return vaqt.timestamp() if vaqt else None
+
+
 # --------------------------------------------------
 # TARIXNI TOZALASH
 # --------------------------------------------------

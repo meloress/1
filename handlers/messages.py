@@ -54,7 +54,7 @@ from services.ai import (
 )
 from services import vidjet
 
-from db.history import take_long_warning
+from db.history import take_long_warning, oxirgi_xabar_vaqti
 
 router = Router()
 chat_last_interaction = {}
@@ -2119,7 +2119,6 @@ async def check_and_clear_session(chat_id: int, thread_id: int = 0):
     # mavzu qolgan hammasini "tirik" ko'rsatib turardi.
     key = (chat_id, thread_id)
     now = time.time()
-    last_time = chat_last_interaction.get(key, now)
 
     # Mavzu (thread_id > 0) 24 soatda TOZALANMAYDI: u yon panelda nomi bilan
     # turadi (GPT'dagi suhbatlar ro'yxati), ikki kundan keyin qaytgan odam
@@ -2129,6 +2128,21 @@ async def check_and_clear_session(chat_id: int, thread_id: int = 0):
     if thread_id and thread_id > 0:
         chat_last_interaction[key] = now
         return
+
+    last_time = chat_last_interaction.get(key)
+    if last_time is None:
+        # ⚠️ RAM bo'sh — deploydan keyingi birinchi xabar. Ilgari bu «hozir»
+        # deb olinardi: deploy bo'lgan har kuni tozalash HECH KIMDA ishlamas,
+        # kechagi suhbat bugungi har savolga qo'shilib (8 000 tokengacha)
+        # ketaverardi. Endi oxirgi faollik bazadan — suhbat boshiga bitta
+        # indeksli so'rov. Faqat Railway'da: lokal `.env` production bazaga
+        # qaragan (`tiklanish.py` bilan bir xil sabab).
+        last_time = now
+        if tiklanish.RAILWAYDA:
+            try:
+                last_time = await oxirgi_xabar_vaqti(chat_id, thread_id) or now
+            except Exception as e:
+                logger.debug(f"[Sessiya] oxirgi faollik o'qilmadi: {e}")
 
     if now - last_time > SESSION_TIMEOUT:
         forget_sent_images(chat_id, thread_id)

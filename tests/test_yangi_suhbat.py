@@ -161,7 +161,58 @@ async def main():
           not tozalangan and m.chat_last_interaction[(7, 555)] > eski)
     await m.check_and_clear_session(7, 0)
     check(16, "mavzusiz oqim 24 soatdan keyin toza boshlanadi", tozalangan == [(7, 0)])
-    print("\nyangi suhbat: barcha tekshiruvlar o'tdi (16/16).")
+
+    # ── DEPLOYDAN KEYIN: RAM bo'sh, oxirgi faollik bazadan olinadi ──
+    # Ilgari kalit yo'q bo'lsa «hozir» deb olinardi: deploy bo'lgan har kuni
+    # tozalash hech kimda ishlamas, kechagi suhbat (8 000 tokengacha) bugungi
+    # har savolga qo'shilib ketaverardi.
+    sorov = []
+
+    def _baza(javob):
+        async def oxirgi(chat_id, thread_id=0):
+            sorov.append((chat_id, thread_id))
+            if isinstance(javob, Exception):
+                raise javob
+            return javob
+        return oxirgi
+
+    asl_r = m.tiklanish.RAILWAYDA
+    m.tiklanish.RAILWAYDA = True
+    try:
+        tozalangan.clear(); m.chat_last_interaction.clear()
+        m.oxirgi_xabar_vaqti = _baza(m.time.time() - m.SESSION_TIMEOUT - 3600)
+        await m.check_and_clear_session(8, 0)
+        check(17, "deploydan keyin: oxirgi xabar 24 soatdan eski — suhbat tozalanadi",
+              tozalangan == [(8, 0)] and sorov == [(8, 0)])
+
+        await m.check_and_clear_session(8, 0)
+        check(18, "bazaga faqat BIR marta boriladi (keyingi xabarlar RAM'dan)", sorov == [(8, 0)])
+
+        tozalangan.clear(); sorov.clear(); m.chat_last_interaction.clear()
+        m.oxirgi_xabar_vaqti = _baza(m.time.time() - 3600)
+        await m.check_and_clear_session(8, 0)
+        check(19, "oxirgi xabar bir soat oldin — tozalanmaydi", not tozalangan and sorov)
+
+        tozalangan.clear(); sorov.clear(); m.chat_last_interaction.clear()
+        m.oxirgi_xabar_vaqti = _baza(None)
+        await m.check_and_clear_session(8, 0)
+        m.chat_last_interaction.clear()
+        m.oxirgi_xabar_vaqti = _baza(ConnectionError("baza uzildi"))
+        await m.check_and_clear_session(8, 0)
+        check(20, "tarix yo'q yoki baza uzilgan — tozalanmaydi, javob to'xtamaydi", not tozalangan)
+
+        sorov.clear(); m.chat_last_interaction.clear()
+        await m.check_and_clear_session(8, 555)
+        check(21, "mavzu uchun bazaga umuman borilmaydi (u tozalanmaydi)", not sorov)
+    finally:
+        m.tiklanish.RAILWAYDA = asl_r
+
+    sorov.clear(); m.chat_last_interaction.clear()
+    m.oxirgi_xabar_vaqti = _baza(m.time.time() - m.SESSION_TIMEOUT - 3600)
+    await m.check_and_clear_session(8, 0)
+    check(22, "Railway'dan tashqarida bazaga borilmaydi (lokal .env production bazaga qaragan)",
+          not sorov)
+    print("\nyangi suhbat: barcha tekshiruvlar o'tdi (22/22).")
 
 
 asyncio.run(main())
