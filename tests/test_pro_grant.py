@@ -128,6 +128,28 @@ async def main():
         and getattr(n.args[3].func, "id", None) == "int")]
     assert not yomon, f"_EXTEND_PLAN_SQL ga kun int(...) bo'lib uzatilmagan, qatorlar: {yomon}"
 
+    # ── 7) Oluvchining `users` qatori YO'Q bo'lsa ham Pro beriladi ───
+    # `_EXTEND_PLAN_SQL` — UPDATE: qator bo'lmasa hech narsaga tegmaydi va xato
+    # ham bermaydi. /pro guruhda ham ochiladi; /start bosmagan odam o'sha
+    # ekrandan to'lasa `star_payments` yozilar, Pro esa berilmas, bot «Pro
+    # faollashdi» der va kunlik solishtiruv ham buni ko'rmas edi (to'lov bazada
+    # bor). Pul yo'llarining uchalasi UPDATE'dan OLDIN qatorni yaratadi.
+    ok, conn = await _grant({"id": 1})
+    sorovlar = [q for q, _ in conn.executed]
+    yarat = [i for i, q in enumerate(sorovlar)
+             if "INSERT INTO users" in q and "DO NOTHING" in q]
+    uzayt = [i for i, q in enumerate(sorovlar) if q == database._EXTEND_PLAN_SQL]
+    assert yarat and uzayt and yarat[0] < uzayt[0], (
+        "grant_paid_pro: users qatori UPDATE'dan oldin yaratilmayapti — "
+        "qatori yo'q odam pul to'lab Pro olmaydi")
+    assert conn.executed[yarat[0]][1] == (222,), "qator OLUVCHI uchun yaratilishi kerak"
+    manba = kod(os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "db", "database.py"))
+    for fn in ("karta_tasdiqla", "redeem_promo"):
+        tana = manba.split(f"async def {fn}(")[1].split("\nasync def ")[0]
+        assert 0 < tana.find("_USER_BOR_SQL") < tana.find("_EXTEND_PLAN_SQL"), (
+            f"{fn}: users qatori UPDATE'dan oldin yaratilmayapti")
+
     print("pro_grant: barcha tekshiruvlar o'tdi.")
 
 

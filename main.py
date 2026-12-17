@@ -450,7 +450,16 @@ async def main():
     from handlers import navbatchi
     asyncio.create_task(navbatchi.ishga_tushir())
 
-    await bot(DeleteWebhook(drop_pending_updates=True))
+    # ⛔️ Kutib turgan update'lar TASHLANMAYDI. Ilgari bu yerda ularni o'chiradigan
+    # bayroq turardi: bot o'chiq turgan (deploy, qulash, Railway qayta ishga
+    # tushirishi) paytda kelgan HAMMA narsa yo'qolardi — jumladan
+    # `successful_payment`: pul olingan, Pro berilmagan, odamga bir og'iz gap
+    # yo'q; karta cheki va admin «Tasdiqlash»i ham. Telegram ularni 24 soat
+    # saqlab, o'zi qayta beradi; to'lov takrori xavfsiz (`charge_id` UNIQUE),
+    # eskirgan guest so'rovi va tugma o'z handlerida jim rad etiladi. Bot
+    # tiklangach kutib qolgan savollarga kech bo'lsa ham javob beradi — jim
+    # qolgandan yaxshi.
+    await bot(DeleteWebhook(drop_pending_updates=False))
 
     # allowed_updates ro'yxatdan o'tgan handlerlardan chiqariladi.
     # `stopped_message_generation` uchun endi haqiqiy observer bor, ya'ni

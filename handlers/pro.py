@@ -775,6 +775,17 @@ async def pro_ekranini_yubor(message: Message, user_id: int, ekran: str = "",
 
 async def handle_pro(message: Message, state: FSMContext):
     await state.clear()
+    if message.chat.type != "private":
+        # ⚠️ Guruhda Pro ekrani HAMMAGA chiqadi: tarif va invoice shaxsiy
+        # ma'lumot, ustiga-ustak boshqa a'zo o'sha tugmadan to'lashi mumkin —
+        # /start bosmagan odamning pulini olib, Pro'ni kimga berishni bilmay
+        # qolardik. «pro:open» tugmasi buni allaqachon shunday yo'naltiradi.
+        havola = f"https://t.me/{BOT_USERNAME or 'vexonai'}?start=pro"
+        await message.answer(
+            "💎 <b>Pro tarifi</b> — narxlar va to'lov shaxsiy chatda.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[btn(
+                "💎 Pro'ni ochish", "", url=havola, style=BTN_SUCCESS)]]))
+        return
     await pro_ekranini_yubor(message, message.from_user.id)
 
 
@@ -2766,6 +2777,11 @@ async def _obuna_taklif(query: CallbackQuery, user_id: int) -> None:
     ]))
 
 
+# Pul yoki bepul Pro bilan tugaydigan tugmalar — ta'tilda yopiladi.
+_SOTUV_AMALLARI = frozenset({"open", "buy", "stars", "obuna", "usul", "kartalar",
+                             "karta", "gift", "promo", "code"})
+
+
 async def handle_pro_callback(query: CallbackQuery, state: FSMContext):
     data = query.data or ""
     parts = data.split(":")
@@ -2779,6 +2795,22 @@ async def handle_pro_callback(query: CallbackQuery, state: FSMContext):
         except Exception:
             pass
         return
+
+    # ⚠️ TEXNIK TA'TILDA SOTILMAYDI. /pro, /promo, /gift buyruqlari ta'til
+    # darvozasidan keyin turadi (main.py), lekin darvoza faqat XABARLARNI
+    # ushlaydi — tugmalar undan o'tib ketardi: /profile dagi «Pro tarifga
+    # o'tish», eski limit xabari, muddat eslatmasi. Odam hech narsaga javob
+    # bermayotgan botga pul to'lardi (refund manbai). Boshlangan karta to'lovi
+    # (chek, tasdiq) va obunani O'CHIRISH esa ta'tilda ham ishlashi shart.
+    if action in _SOTUV_AMALLARI:
+        try:
+            tatil = await database.get_maintenance_notice_for(user_id)
+        except Exception:
+            tatil = None             # baza javob bermasa — sotuvni to'smaymiz
+        if tatil:
+            await query.answer("🛠 Hozir texnik ishlar ketmoqda — xarid vaqtincha "
+                               "yopiq. Birozdan keyin urinib ko'ring.", show_alert=True)
+            return
 
     if action == "open":
         await query.answer()

@@ -1007,8 +1007,14 @@ async def get_user_by_identifier(identifier: str) -> Optional[int]:
             return uid if exists else None
     if identifier.startswith("@"):
         identifier = identifier[1:]
+    # Telegram'da username katta-kichik harfni FARQLAMAYDI, bazada esa asl
+    # ko'rinishida turadi: «@ali_valiyev» deb yozilgan sovg'a «Ali_Valiyev» ni
+    # topmas va sotuv yo'qolardi. Username qo'ldan qo'lga o'tgan bo'lsa ikki
+    # qator chiqishi mumkin — oxirgi faol bo'lgani hozirgi egasi.
     async with pool.acquire() as conn:
-        return await conn.fetchval('SELECT user_id FROM users WHERE username = $1', identifier)
+        return await conn.fetchval(
+            'SELECT user_id FROM users WHERE LOWER(username) = LOWER($1) '
+            'ORDER BY last_seen DESC NULLS LAST LIMIT 1', identifier)
 
 
 @with_db_retry()
@@ -3749,6 +3755,13 @@ _YOZ_CHEKSIZ_SQL = ("UPDATE users SET plan_type = $2, premium_until = NULL "
 # (DataError) — Stars xaridi, promokod va referal mukofoti Pro bermay
 # yiqilardi (2026-10-30 da lokal Postgres'da topildi). `test_pro_grant.py`
 # soxta ulanishda turini tekshiradi.
+# ⛔️ PUL YO'LLARIDA `_EXTEND_PLAN_SQL` dan OLDIN ishlatiladi. U — UPDATE: oluvchining
+# `users` qatori bo'lmasa hech narsaga tegmaydi va xato ham bermaydi. /pro guruhda
+# ham ochiladi; /start bosmagan odam o'sha ekrandan to'lasa to'lov yozilar, Pro esa
+# berilmas, bot «Pro faollashdi» der, kunlik Stars solishtiruvi ham buni ko'rmas edi
+# (to'lov bazada bor). Qator bo'sh yaratiladi — qolgan ustunlar standart qiymatda.
+_USER_BOR_SQL = 'INSERT INTO users (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING'
+
 _EXTEND_PLAN_SQL = """
     UPDATE users SET
       premium_until = CASE
@@ -4192,6 +4205,7 @@ async def grant_paid_pro(*, charge_id: str, payer_id: int, beneficiary_id: int,
             )
             if row is None:
                 return False
+            await conn.execute(_USER_BOR_SQL, beneficiary_id)
             await conn.execute(_EXTEND_PLAN_SQL, beneficiary_id, 'pro', int(days))
             if obuna is not None:
                 if obuna.get("gacha") is not None:
@@ -4377,6 +4391,7 @@ async def karta_tasdiqla(lid: int, admin_id: int) -> Optional[Dict[str, Any]]:
             if not r:
                 return None
             # Sovg'a — Pro OLUVCHIGA (bir tranzaksiyada); aks holda to'lovchiga.
+            await conn.execute(_USER_BOR_SQL, r['oluvchi'] or r['user_id'])
             await conn.execute(_EXTEND_PLAN_SQL, r['oluvchi'] or r['user_id'], 'pro',
                                int(r['days']))
     return dict(r)
@@ -5082,6 +5097,7 @@ async def redeem_promo(user_id: int, code: str) -> Dict[str, Any]:
 
             await conn.execute(
                 'UPDATE promo_codes SET used_count = used_count + 1 WHERE code = UPPER($1)', code)
+            await conn.execute(_USER_BOR_SQL, user_id)
             await conn.execute(
                 _EXTEND_PLAN_SQL, user_id, row['plan'] or 'pro', int(row['days']))
             return {'ok': True, 'reason': 'ok', 'days': row['days']}
