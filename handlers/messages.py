@@ -1446,6 +1446,15 @@ _UZ_KIRILL_HARF = re.compile(r"[ўғқҳЎҒҚҲ]")
 # maydi, xolos.
 _KIRILL_SORALDI = re.compile(r"(?i)\bk[iy]?r+[iy]?l|кир?ил|крил|cyril|eski\s+(alifbo|yozuv)")
 _LOTIN_HARF = re.compile(r"[A-Za-z]")
+# O'zbek kirillida YO'Q harflar: qozoq (ә ө ү ұ і ң һ), tojik (ӣ ӯ ҷ), rus (ы щ).
+# Shulardan biri bo'lsa matn o'zbekcha emas — қ/ғ/ҳ esa qozoq va tojikda ham bor.
+_BEGONA_KIRILL = re.compile(r"[әөүұіңһӣӯҷыщ]", re.I)
+_BOSHQA_TIL = re.compile(
+    r"(?i)\b(qozoq|tojik|qirg.?iz|tatar|ukrain|belarus|bolgar|serb|mo.?g.?ul|rus(cha|\s+til))")
+# O'girilmaydigan bo'laklar: kod, iqtibos va qalin ajratilgan so'z — model
+# boshqa tildagi (yoki ataylab kirillda ko'rsatilgan) so'zni shularga oladi.
+_ALIFBO_HIMOYA = re.compile(
+    r"(```.*?```|`[^`\n]+`|«[^»\n]*»|“[^”\n]*”|\"[^\"\n]*\"|\*\*[^*\n]+\*\*)", re.S)
 
 
 def _alifbo(javob: str, savol: str) -> str:
@@ -1457,12 +1466,23 @@ def _alifbo(javob: str, savol: str) -> str:
     - o'zbekcha kirill harfi (ўғқҳ) yo'q — ruscha iqtibos;
     - javobda lotin harfi umuman yo'q — model kirillni ATAYLAB tanlagan;
     - savolda yoki javobda «kirill» (har xil yozilishi) — gap alifbo haqida;
-    - savol kirillda (`alifboga_mosla` ichida)."""
-    if (not _UZ_KIRILL_HARF.search(javob) or not _LOTIN_HARF.search(javob)
-            or _KIRILL_SORALDI.search(savol) or _KIRILL_SORALDI.search(javob)):
+    - savol kirillda (`alifboga_mosla` ichida);
+    - savol boshqa til haqida yoki javobda o'zbek alifbosida yo'q harf bor;
+    - kod, «iqtibos» va **qalin** ichidagi so'zlar (qolgani o'giriladi).
+
+    ⚠️ Oxirgi ikki band 2026-12-17: ilgari shart bajarilsa BUTUN javob
+    o'girilardi — qozoqcha «рақмет» «raqmet», ruscha «Спасибо большое»
+    «Spasibo bolshoye» bo'lib chiqardi (қ/ғ/ҳ qozoq va tojikda ham bor),
+    koddagi kirill satrlar ham o'zgarardi."""
+    if _KIRILL_SORALDI.search(savol) or _KIRILL_SORALDI.search(javob) or _BOSHQA_TIL.search(savol):
+        return javob
+    bolaklar = _ALIFBO_HIMOYA.split(javob)          # toq indekslar — himoyalangan
+    ochiq = "".join(bolaklar[::2])
+    if (not _UZ_KIRILL_HARF.search(ochiq) or not _LOTIN_HARF.search(javob)
+            or _BEGONA_KIRILL.search(ochiq)):
         return javob
     from handlers.biznes import alifboga_mosla  # ⚠️ tsiklik: biznes → messages
-    return alifboga_mosla(javob, savol)
+    return "".join(b if i % 2 else alifboga_mosla(b, savol) for i, b in enumerate(bolaklar))
 
 
 def _vidjet_royxati(message: Message) -> list | None:

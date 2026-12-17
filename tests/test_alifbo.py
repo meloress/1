@@ -48,4 +48,38 @@ s = "Uzr, xato ketdi. To'g'ri kirillchasi: **Жумаева Хилола Уба�
 assert _alifbo(s, "nega yana lotincha yuborayabsan") == s
 print("[7] javobda «kirillchasi» — o'zgarmaydi OK")
 
-print("\ntest_alifbo: 7/7 OK")
+# ── Boshqa til va iqtiboslar: o'girish ularni BUZMASLIGI kerak ─────
+# Ilgari shart bajarilsa butun javob o'girilardi: «рақмет» → «raqmet»,
+# «Спасибо большое» → «Spasibo bolshoye», koddagi satr ham.
+
+# [8] Qozoqcha so'ralgan — javobdagi qozoqcha so'zlar o'z yozuvida qoladi.
+s = "Qozoqcha «рақмет» yoki «көп рақмет» deyiladi."
+assert _alifbo(s, "Qozoq tilida rahmat nima bo'ladi?") == s
+s = "Qozoqcha: рақмет, katta rahmat esa — көп рақмет."
+assert _alifbo(s, "Qozoq tilida rahmat nima bo'ladi?") == s
+print("[8] qozoqcha javob — o'zgarmaydi OK")
+
+# [9] O'zbek alifbosida yo'q harf (ӯ, ө, ы …) — bu boshqa til, tegilmaydi.
+s = "Bu gap: Ман туро дӯст медорам, ҳар доим shunday aytiladi."
+assert _alifbo(s, "bu nima degani") == s
+print("[9] begona kirill harfi bor javob — o'zgarmaydi OK")
+
+# [10] Iqtibos ichidagi matn — ruschasi ham, o'zbek kirillchasi ham — qoladi.
+s = "Ruscha: «Спасибо большое». Buning ma'nosi — «Катта раҳмат»."
+assert _alifbo(s, "spasibo bolshoye nima degani") == s
+print("[10] iqtiboslar — o'zgarmaydi OK")
+
+# [11] Iqtibos qoladi, lekin undan tashqaridagi sirpanish baribir o'giriladi.
+j = _alifbo("«Спасибо» — ruscha so'z. Кейин яна керак бўлса, ёзаверинг.", "spasibo nima")
+assert j == "«Спасибо» — ruscha so'z. Keyin yana kerak bo'lsa, yozavering.", j
+print("[11] iqtibos qoladi, tashqarisi o'giriladi OK")
+
+# [12] Kod bloki va qalin ajratilgan so'z ichiga tegilmaydi.
+j = _alifbo("Mana kod:\n```python\nprint('Қўшиш')\n```\nva `Ўчириш` tugmasi. Кейин ўзгартиринг.",
+            "kod yoz")
+assert j == "Mana kod:\n```python\nprint('Қўшиш')\n```\nva `Ўчириш` tugmasi. Keyin o'zgartiring.", j
+j = _alifbo("Yozilishi: **Қишлоқ**. Кейин ёзаверинг, бўладими.", "qishloq qanday yoziladi")
+assert j == "Yozilishi: **Қишлоқ**. Keyin yozavering, bo'ladimi.", j
+print("[12] kod va qalin so'z — o'zgarmaydi, qolgani o'giriladi OK")
+
+print("\ntest_alifbo: 12/12 OK")
