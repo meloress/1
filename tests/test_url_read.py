@@ -101,6 +101,73 @@ async def _sinov_xavfsizlik():
 asyncio.run(_sinov_xavfsizlik())
 
 
+# ── 2a. YO'NALTIRISH (redirect) ham tekshiriladi ─────────────────
+# Tekshiruv faqat BIRINCHI manzilga qilinardi, aiohttp esa 30x ni o'zi
+# kuzatib borardi: tashqi sayt «Location: http://10.0.0.5/…» deb javob bersa
+# bot ichki xizmat sahifasini o'qib, chatga ko'chirib berardi — ya'ni
+# yuqoridagi himoya bitta yo'naltirish bilan aylanib o'tilardi.
+class _Javob:
+    def __init__(self, status, sarlavha=None, matn=""):
+        self.status, self.headers, self._matn = status, sarlavha or {}, matn
+
+    async def text(self, **kw):
+        return self._matn
+
+    def release(self):
+        pass
+
+
+class _Sessiya:
+    sorovlar: list = []
+    javoblar: dict = {}
+
+    def __init__(self, *a, **k):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+    async def get(self, url, **kw):
+        _Sessiya.sorovlar.append((url, kw.get("allow_redirects")))
+        return _Sessiya.javoblar[url]
+
+
+async def _sinov_yonaltirish():
+    asl = ai.aiohttp.ClientSession
+    ai.aiohttp.ClientSession = _Sessiya
+    html = {"Content-Type": "text/html"}
+    try:
+        _Sessiya.sorovlar, _Sessiya.javoblar = [], {
+            "http://93.184.216.34/a": _Javob(302, {"Location": "http://10.0.0.5:8080/admin"}),
+            "http://10.0.0.5:8080/admin": _Javob(200, html, "ICHKI SIR"),
+        }
+        out = await ai.fetch_page_content("http://93.184.216.34/a")
+        check(20, "ichki manzilga yo'naltirish o'qilmaydi (so'rov ham ketmaydi)",
+              out == "" and [u for u, _ in _Sessiya.sorovlar] == ["http://93.184.216.34/a"])
+
+        _Sessiya.sorovlar, _Sessiya.javoblar = [], {
+            "http://93.184.216.34/a": _Javob(301, {"Location": "/b"}),
+            "http://93.184.216.34/b": _Javob(200, html, "<p>Oddiy sahifa</p>"),
+        }
+        out = await ai.fetch_page_content("http://93.184.216.34/a")
+        check(21, "tashqi manzilga yo'naltirish avvalgidek ishlaydi, har qadam qo'lda",
+              "Oddiy sahifa" in out and all(r is False for _, r in _Sessiya.sorovlar)
+              and len(_Sessiya.sorovlar) == 2)
+
+        _Sessiya.sorovlar = []
+        _Sessiya.javoblar = {"http://93.184.216.34/a": _Javob(302, {"Location": "/a"})}
+        out = await ai.fetch_page_content("http://93.184.216.34/a")
+        check(22, "cheksiz yo'naltirish to'xtatiladi", out == "" and len(_Sessiya.sorovlar) <= 6)
+    finally:
+        ai.aiohttp.ClientSession = asl
+
+
+asyncio.run(_sinov_yonaltirish())
+
+
 # ── 3. Ochilmagan sahifa JIM qaytmaydi ───────────────────────────
 async def _sinov_xato():
     # 9-port ataylab: "discard" xizmati, deyarli hamma joyda yopiq.
@@ -145,4 +212,4 @@ check(18, "bitta sahifa uchun chegara kattaroq",
 check(19, "lekin cheksiz emas (token narxi)",
       ai.URL_FETCH_MAX_CHARS <= 12000)
 
-print("\nurl_read: barcha tekshiruvlar o'tdi (19/19).")
+print("\nurl_read: barcha tekshiruvlar o'tdi (22/22).")

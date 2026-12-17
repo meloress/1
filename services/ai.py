@@ -11,11 +11,11 @@ import re
 from contextvars import ContextVar
 import json
 import socket
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import datetime, timezone, timedelta
 from typing import Any, List, Dict, Optional
 from html import escape as html_escape
-from urllib.parse import urlparse, urlencode
+from urllib.parse import urlparse, urlencode, urljoin
 from urllib.request import Request, urlopen
 
 from ddgs import DDGS
@@ -1924,6 +1924,37 @@ async def _is_public_url(url: str) -> bool:
     return True
 
 
+# ⛔️ `_is_public_url` FAQAT berilgan manzilni tekshiradi. aiohttp esa 30x
+# yo'naltirishni o'zi kuzatib boradi: tashqi sayt «Location: http://10.0.0.5/…»
+# deb javob bersa ichki xizmat sahifasi o'qilib, chatga ko'chirilardi — himoya
+# bitta yo'naltirish bilan aylanib o'tilardi (2026-12-17 auditi). Shuning uchun
+# model yozgan yoki odam tashlagan manzil FAQAT shu yerdan o'qiladi: har qadam
+# qo'lda, har yangi manzil qaytadan tekshiriladi.
+# ponytail: tekshiruv bilan ulanish orasida DNS javobi almashishi (rebinding)
+# yopilmagan — buning uchun tekshirilgan IP ga ulanadigan resolver kerak.
+_YONALTIRISH_MAX = 5
+
+
+@asynccontextmanager
+async def _ochiq_get(session: aiohttp.ClientSession, url: str, **kw):
+    """`session.get`, lekin ichki manzilga hech qachon bormaydi (ValueError)."""
+    for _ in range(_YONALTIRISH_MAX + 1):
+        if not await _is_public_url(url):
+            raise ValueError(f"ichki yoki yaroqsiz manzil: {url[:80]}")
+        resp = await session.get(url, allow_redirects=False, **kw)
+        keyingi = resp.headers.get("Location")
+        if resp.status in (301, 302, 303, 307, 308) and keyingi:
+            resp.release()
+            url = urljoin(url, keyingi)
+            continue
+        try:
+            yield resp
+        finally:
+            resp.release()
+        return
+    raise ValueError("yo'naltirishlar juda ko'p")
+
+
 async def fetch_page_content(url: str, max_chars: int = 4000) -> str:
     """
     Berilgan URL dan sahifaning to'liq matnini yuklaydi va
@@ -1943,7 +1974,7 @@ async def fetch_page_content(url: str, max_chars: int = 4000) -> str:
             "Accept-Language": "uz,ru;q=0.9,en;q=0.8",
         }
         async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.get(url, headers=headers, ssl=False) as resp:
+            async with _ochiq_get(session, url, headers=headers, ssl=False) as resp:
                 if resp.status != 200:
                     return ""
                 ct = resp.headers.get("Content-Type", "")
@@ -2371,9 +2402,7 @@ async def _rasm_bayt(session: aiohttp.ClientSession, url: str) -> Optional[str]:
     """Rasmni O'ZIMIZ yuklaydi va 512 px JPEG `data:` URL qiladi (zaxira yo'l).
     Yuklanmasa — None. Faqat ochiq internet manzili (`_is_public_url`)."""
     try:
-        if not await _is_public_url(url):
-            return None
-        async with session.get(url, allow_redirects=True, headers={
+        async with _ochiq_get(session, url, headers={
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                               "AppleWebKit/537.36 (KHTML, like Gecko) "
                               "Chrome/124.0 Safari/537.36"}) as resp:
