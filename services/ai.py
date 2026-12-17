@@ -929,9 +929,12 @@ _RICH_CODE_RE = re.compile(r"```([a-zA-Z0-9_+#.-]*)[ \t]*\n(.*?)\n[ \t]*```", re
 # `[tugma: Yozuv | https://…]` belgisining YOPILISHI himoya ichida qolib,
 # belgi hech qachon tugmaga aylanmasdi. Amalda `]` URL tarkibida
 # uchramaydi (kodlangan holda `%5D` bo'ladi).
+#
+# ⚠️ `|` ham istisno (2026-12-17): bo'sh joysiz jadvalda (`|[a](https://x)|`)
+# URL keyingi katak chegarasini yutib, qator jadvalga aylanmay qolardi.
 _RICH_PROTECT_RE = re.compile(
     r"```[a-zA-Z0-9_+#.-]*[ \t]*\n.*?\n[ \t]*```"   # kod bloklari
-    r"|https?://[^\s\]]+",             # havolalar
+    r"|https?://[^\s\]|]+",            # havolalar
     re.S,
 )
 _RICH_MATH_BLOCK_RE = re.compile(r"(?<!\\)\$\$(.+?)\$\$", re.S)
@@ -988,8 +991,15 @@ def _protect_spans(text: str):
         # Web'da ishlaydigan <pre> oladi.
         if blok.startswith("```"):
             blok = code_fences_to_html(blok)
+        # `[matn](https://x)` dagi YOPUVCHI qavs URL'niki emas. U himoya ichida
+        # qolsa jadval katagidagi havola naqshi (`_CELL_LINK_RE`) yopilishni
+        # topolmay, o'quvchiga xom `[sayt](https://…)` ko'rinardi. Juft qavs
+        # (Vikipediya: `…/Buxoro_(shahar)`) URL'da qoladi.
+        dum = ""
+        while blok.endswith(")") and blok.count(")") > blok.count("("):
+            blok, dum = blok[:-1], ")" + dum
         placeholders.append((token, blok))
-        return token
+        return token + dum
 
     return _RICH_PROTECT_RE.sub(repl, text), placeholders
 
@@ -1007,7 +1017,9 @@ def _restore_spans(text: str, placeholders):
 
 # HTML tegi: `</td>`, `<b>`, `<tr ...>`. Matematika ichida bunday narsa
 # BO'LMAYDI — bu jadval bosqichi yasagan HTML ekanini bildiradi.
-_HTML_TAG_RE = re.compile(r"</?[a-zA-Z]")
+# ⚠️ TO'LIQ teg (`>` bilan): `</?[a-zA-Z]` edi va `$a<b$` dagi `<b` ni ham teg
+# deb o'qib, oddiy tengsizlikni formulaga aylantirmasdi.
+_HTML_TAG_RE = re.compile(r"</?[a-zA-Z][^<>$]*>")
 # LaTeX buyrug'i (`\frac`) va qavs ichidagi matn (`v_{max}`) — ular
 # harflardan iborat bo'lsa ham matematika. Qolgan 3+ harfli so'z esa
 # oddiy matn: "85 dan 72 gacha" dagi "gacha" formulani emas, gapni
@@ -1084,9 +1096,19 @@ def _replace_dates(text: str) -> str:
         except Exception:
             return match.group(0)
 
-    text = _RICH_DATE_PATTERNS[0].sub(repl_iso, text)
-    text = _RICH_DATE_PATTERNS[1].sub(repl_eu, text)
-    return text
+    # ⚠️ Teg XOM ko'rinadigan yoki keyin buziladigan joylarga tegilmaydi:
+    # `kod` ichida u matn bo'lib chiqadi; `[tugma: …]` yozuvi 64 belgidan
+    # oshib tugma butunlay yo'qolardi; formula ichida — ekranlanardi.
+    bolaklar = _SANA_TEGILMAS_RE.split(text)
+    for i in range(0, len(bolaklar), 2):
+        bolaklar[i] = _RICH_DATE_PATTERNS[1].sub(
+            repl_eu, _RICH_DATE_PATTERNS[0].sub(repl_iso, bolaklar[i]))
+    return "".join(bolaklar)
+
+
+_SANA_TEGILMAS_RE = re.compile(
+    r"(`[^`\n]*`|\[\s*tugma:[^\]\n]*\]|<tg-math(?:-block)?>.*?</tg-math(?:-block)?>)",
+    re.S | re.I)
 
 
 # ─────────────────────────────────────────────────────────────
@@ -1613,6 +1635,12 @@ def _plain_quote(match) -> str:
 # ─────────────────────────────────────────────────────────────
 _MD_DEAD_ZONE_RE = re.compile(
     r"(<table\b.*?</table>|<aside\b.*?</aside>)", re.S)
+# Emoji uchun kengroq: `kod`, tugma va formula ichida ham markdown
+# parslanmaydi — u yerda `![ ](tg://emoji…)` xom matn bo'lib ko'rinardi.
+_EMOJI_DEAD_ZONE_RE = re.compile(
+    r"(<table\b.*?</table>|<aside\b.*?</aside>|`[^`\n]*`"
+    r"|<tg-button-row\b.*?</tg-button-row>|<tg-math(?:-block)?>.*?</tg-math(?:-block)?>)",
+    re.S)
 _CUSTOM_EMOJI_MD_RE = re.compile(r"!\[ ?\]\(tg://emoji\?id=(\d+)\)")
 
 _EMOJI_IDS: dict = {}
@@ -1727,7 +1755,7 @@ async def load_text_emoji_pack() -> int:
     return soni
 
 
-def _outside_dead_zones(text: str, fn) -> str:
+def _outside_dead_zones(text: str, fn, zona=None) -> str:
     """`fn` ni FAQAT markdown parslanadigan bo'laklarga qo'llaydi.
 
     Jadval katagi (`<td>`) va `<aside>` ichida markdown parslanmaydi —
@@ -1735,7 +1763,7 @@ def _outside_dead_zones(text: str, fn) -> str:
     saqlab qoluvchi guruh bilan o'sha bloklarni ham qaytaradi, ya'ni
     juft indekslar — "tirik" matn, toqlari — tegilmaydigan bloklar.
     """
-    bolaklar = _MD_DEAD_ZONE_RE.split(text)
+    bolaklar = (zona or _MD_DEAD_ZONE_RE).split(text)
     for i in range(0, len(bolaklar), 2):
         bolaklar[i] = fn(bolaklar[i])
     return "".join(bolaklar)
@@ -1752,7 +1780,8 @@ def _replace_text_emoji(text: str) -> str:
         qoldi -= 1
         return f"![ ](tg://emoji?id={eid})"
 
-    return _outside_dead_zones(text, lambda t: _TEXT_EMOJI_RE.sub(one, t))
+    return _outside_dead_zones(text, lambda t: _TEXT_EMOJI_RE.sub(one, t),
+                               _EMOJI_DEAD_ZONE_RE)
 
 
 # ─────────────────────────────────────────────────────────────
@@ -1881,6 +1910,17 @@ def build_rich_markdown(text: str) -> str:
     # (guruh, guest): oddiy test bo'ladi, javoblari yig'iladigan bo'limda.
     # Himoyadan OLDIN — u hosil qilgan `[batafsil:]` pastda <details> bo'lsin.
     protected, placeholders = _protect_spans(bloklar_matnga(text))
+    # Manbalar dumi sana/emoji/@username bosqichlaridan OLDIN ajratiladi va
+    # oxirida qaytariladi. Aks holda nomdagi sana (`Kun.uz, 15.12.2026`)
+    # `<tg-time>` ga o'ralib, sitata ichida ekranlangan xom teg bo'lib chiqardi;
+    # «📚 Manbalar:» sarlavhasidagi emoji esa premium belgiga aylanib, sarlavha
+    # tanilmay qolar va ro'yxat umuman yig'ilmasdi.
+    qatorlar = protected.rstrip().split("\n")
+    manba_dumi = ""
+    topilgan = _sources_tail(qatorlar, _SOURCES_MIN)
+    if topilgan:
+        protected = "\n".join(qatorlar[:topilgan[0]])
+        manba_dumi = "\n" + "\n".join(qatorlar[topilgan[0]:])
     # ⚠️ Jadval BIRINCHI o'giriladi va aynan himoya ICHIDA: (a) kod
     # bloklaridagi `|` jadvalga o'xshaydi; (b) _cell_html() katak matnini
     # html_escape qiladi, ya'ni undan OLDIN qo'yilgan <tg-time>/<tg-math>
@@ -1909,7 +1949,7 @@ def build_rich_markdown(text: str) -> str:
     # Premium emoji ENG OXIRIDA: yuqoridagi bosqichlar hosil qilgan
     # jadval va <aside> bloklarini ko'rib, ularni chetlab o'tishi kerak.
     protected = _replace_text_emoji(protected)
-    protected = _restore_spans(protected, placeholders)
+    protected = _restore_spans(protected + manba_dumi, placeholders)
     # Manbalar — himoyadan KEYIN, chunki href'ga haqiqiy URL kerak.
     return _collapse_sources(protected)
 

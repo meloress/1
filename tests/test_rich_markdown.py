@@ -361,7 +361,60 @@ def test_username_havola():
     print("[26] blok matematika ishlaydi OK")
 
 
+def test_jadvaldagi_havola():
+    """Jadval katagidagi `[matn](url)` — bosiladigan havola (2026-12-17).
+
+    Himoya URL bilan birga yopuvchi `)` ni (bo'sh joysiz bo'lsa `|` ni ham)
+    yutardi: katak ichida xom `[sayt](https://…)` ko'rinardi, bo'sh joysiz
+    yozilgan jadval esa umuman jadvalga aylanmasdi."""
+    j = "| Nashr | Havola |\n|---|---|\n| Kun.uz | [sayt](https://kun.uz/news) |"
+    out = build_rich_markdown(j)
+    assert '<a href="https://kun.uz/news">sayt</a>' in out and "[sayt](" not in out, out
+    out = build_rich_markdown("|Nashr|Havola|\n|---|---|\n|Kun.uz|[sayt](https://kun.uz/news)|")
+    assert "<table" in out and '<a href="https://kun.uz/news">sayt</a>' in out, out
+    print("[28] jadval katagidagi havola bosiladi (bo'sh joysiz jadval ham) OK")
+
+    # Qavsli manzil (Vikipediya) butun qoladi — juft qavs URL'ning o'ziniki.
+    url = "https://uz.wikipedia.org/wiki/Buxoro_(shahar)"
+    out = build_rich_markdown(f"Batafsil: [Buxoro]({url}) haqida.")
+    assert f"[Buxoro]({url})" in out, out
+    print("[29] qavsli manzil buzilmaydi OK")
+
+
+def test_sana_va_emoji_xom_chiqmaydi():
+    """Sana va emoji o'tishlari keyin ekranlanadigan / xom ko'rinadigan joyga tegmaydi."""
+    from services import ai
+    out = build_rich_markdown("Buyruq: `date -d 2026-12-16` ni ishga tushiring.")
+    assert "`date -d 2026-12-16`" in out and "<tg-time" not in out, out
+    print("[30] kod ichidagi sana tegga o'ralmaydi OK")
+
+    out = build_rich_markdown("Jadval:\n\n[tugma: 16.12.2026 jadvali | https://a.uz/x]")
+    assert "<tg-button" in out and "16.12.2026 jadvali</tg-button>" in out, out
+    print("[31] tugma yozuvidagi sana tugmani yo'q qilmaydi OK")
+
+    manba = ("Javob matni.\n\n📚 Manbalar:\n"
+             "- [Kun.uz, 15.12.2026](https://kun.uz/a)\n- [Daryo](https://daryo.uz/b)")
+    asl = dict(ai._EMOJI_IDS)
+    ai.apply_emoji_pack({**asl, "📚": "222", "✅": "111"})
+    try:
+        out = build_rich_markdown(manba)
+        assert "<blockquote" in out and "Manbalar (2 ta)" in out, out
+        assert ">Kun.uz, 15.12.2026</a>" in out and "&lt;tg-time" not in out, out
+        print("[32] manbalar: nomdagi sana xom teg bo'lib chiqmaydi, emojili sarlavha ham yig'iladi OK")
+
+        out = build_rich_markdown("Belgi `✅` shunday yoziladi.\n\n[tugma: ✅ Ochish | https://a.uz/x]")
+        assert "`✅`" in out and "✅ Ochish</tg-button>" in out, out
+        print("[33] kod va tugma ichidagi emoji xom belgiga aylanmaydi OK")
+    finally:
+        ai.apply_emoji_pack(asl)
+
+    assert "<tg-math>" in build_rich_markdown("Shart: $a<b$ bo'lsa.")
+    print("[34] $a<b$ — formula (`<b` teg emas) OK")
+
+
 if __name__ == "__main__":
+    test_jadvaldagi_havola()
+    test_sana_va_emoji_xom_chiqmaydi()
     test_url_sanasi_tegilmaydi()
     test_yalangoch_url_ham_himoyalangan()
     test_matndagi_sana_hamon_ishlaydi()
@@ -388,4 +441,4 @@ if __name__ == "__main__":
     test_valyuta_jadvalni_buzmaydi()
     test_matematika_hamon_ishlaydi()
     test_username_havola()
-    print("\nrich_markdown: barcha tekshiruvlar o'tdi (27/27).")
+    print("\nrich_markdown: barcha tekshiruvlar o'tdi (34/34).")
