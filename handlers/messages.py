@@ -47,7 +47,7 @@ from core.memory import (get_text_merge_lock, text_merge_buffers,
 from services.ai import (
     safe_update_history, get_gpt_reply,
     speech_to_text_smart, text_to_speech_smart,
-    extract_text_from_document,
+    extract_text_from_document, _to_jpeg,
     clear_chat_history, safe_get_chat_history,
     build_rich_markdown, embed_images, strip_image_tokens, strip_rich_tokens,
     strip_custom_emoji, code_fences_to_html, strip_internal_names, TADQIQOT,
@@ -2705,6 +2705,29 @@ def pending_file_note(file_name: str, *, earlier: bool = False,
     )
 
 
+def qoshimcha_fayl(rec: dict | None) -> tuple[dict | None, str]:
+    """Rasm kelganda eslab qolingan (rasm BO'LMAGAN) faylni ham sandbox'ga beradi.
+
+    Jonli (2026-12-10): odam .docx yubordi, keyin rasm — «shuni hujjatga qo'sh».
+    Rasm eslab qolingan hujjatni almashtirar, sandbox'da esa bitta kirish fayli
+    bo'lardi: model `input.docx` ni ochishga urinib, odamdan hujjatni qayta
+    so'radi. Bot yasab bergan taqdimotga rasm qo'shish ham shu yo'ldan o'tadi.
+
+    Qaytaradi: ({sandbox nomi: baytlar} | None, modelga izoh | "").
+    """
+    if not rec or rec["name"].lower().endswith(_PHOTO_EXTENSIONS):
+        return None, ""
+    ext = rec["name"].rsplit(".", 1)[-1].lower() if "." in rec["name"] else "bin"
+    ext = "".join(c for c in ext if c.isalnum())[:10] or "bin"
+    kimniki = ("SEN yaratib bergan" if rec.get("produced")
+               else "foydalanuvchi avval yuborgan")
+    return ({f"input.{ext}": rec["bytes"]},
+            f"\n\n[QO'SHIMCHA FAYL] Sandbox'da {kimniki} «{rec['name']}» fayli ham "
+            f"`input.{ext}` yo'lida turibdi. U FAQAT foydalanuvchi shu rasmni o'sha "
+            f"faylga qo'shishni yoki u bilan birga ishlatishni so'rasa kerak — aks "
+            f"holda unga tegmang va u haqda gapirmang.")
+
+
 async def handle_text(message: Message, state: FSMContext):
     user_id = message.from_user.id
     chat_id = message.chat.id
@@ -3268,6 +3291,9 @@ async def handle_photo(message: Message, state: FSMContext):
         # biriktirilmasdi. Hujjat oqimi buni allaqachon qilardi, rasm
         # oqimi esa yo'q edi: ya'ni bot yuborilgan rasmni javob
         # yozilgandan keyin darhol unutardi. (Albomda — oxirgisi.)
+        # ⚠️ `_remember_file` dan OLDIN: u eslab qolingan hujjatni rasm bilan
+        # almashtiradi (`qoshimcha_fayl` izohiga qarang).
+        qoshimcha, qoshimcha_izoh = qoshimcha_fayl(_get_pending_file(chat_id, thread_id))
         _remember_file(chat_id, image_bytes, "rasm.jpg", thread_id=thread_id)
         base64_image = [base64.b64encode(b).decode('utf-8') for b in baytlar]
         # Albom izohi odatda faqat BIRINCHI rasmda bo'ladi.
@@ -3288,13 +3314,14 @@ async def handle_photo(message: Message, state: FSMContext):
         output_files: list = []
         file_quota_box: list = []
         images: list = []
-        prompt_text = (f"{pending_file_note('rasm.jpg')}"
+        prompt_text = (f"{pending_file_note('rasm.jpg')}{qoshimcha_izoh}"
                        f"\n\nFoydalanuvchi so'rovi: {caption}")
         vidjetlar = _vidjet_royxati(message)
         stream_gen = get_gpt_reply(chat_id, prompt_text, user_id=user_id,
                                    input_image=base64_image,
                                    input_file_bytes=image_bytes,
                                    input_filename="rasm.jpg",
+                                   qoshimcha_fayllar=qoshimcha,
                                    output_files=output_files,
                                    file_quota_out=file_quota_box,
                                    images_out=images, vidjet_out=vidjetlar,
@@ -3420,11 +3447,25 @@ async def handle_document(message: Message, state: FSMContext):
 
         _remember_file(chat_id, file_bytes, file_name, thread_id=thread_id)
 
+        # ⚠️ FAYL QILIB YUBORILGAN RASM (jonli, 2026-12-09: iPhone skrinshoti
+        # IMG_1751.PNG). Hujjat yo'li uni modelga KO'RSATMAS edi: izoh «rasmda
+        # nima borligi so'ralsa shunchaki javob bering» der, model esa rasmni
+        # ko'rmay sandbox'da ikki raund urinib quruq qolardi — odam rasmni
+        # qayta, oddiy rasm qilib yuborgan. JPEG'ga o'girish ayni paytda
+        # tekshiruv: Pillow ocholmasa (nomi .png, ichi boshqa) eski yo'l qoladi.
+        rasm_b64 = None
+        if file_name.lower().endswith(_PHOTO_EXTENSIONS):
+            jpeg = await asyncio.to_thread(_to_jpeg, file_bytes)
+            if jpeg:
+                rasm_b64 = base64.b64encode(jpeg).decode("utf-8")
+
         caption = message.caption
         if not caption:
             caption = await _wait_for_instruction(chat_id, thread_id)
         if not caption:
-            caption = "Shu hujjatning qisqacha mazmunini yozib ber."
+            caption = ("Bu rasmda nimalar borligini to'liq tushuntirib ber."
+                       if rasm_b64 else
+                       "Shu hujjatning qisqacha mazmunini yozib ber.")
 
         olchov.boshlash()       # ko'rsatma kutilgan vaqt — bot tezligi emas
         kalit = await _band(state, message,
@@ -3444,7 +3485,11 @@ async def handle_document(message: Message, state: FSMContext):
 
         file_note = pending_file_note(file_name)
 
-        if unreadable:
+        if rasm_b64:
+            # Rasm ko'rinib turibdi — «binar, tool bilan ko'ring» degan gap
+            # izohdagi «shunchaki javob bering» ga zid bo'lardi.
+            body = file_note
+        elif unreadable:
             body = (
                 f"{file_note}\n\n"
                 "Bu format matn sifatida o'qilmadi (binar fayl), shuning uchun "
@@ -3465,6 +3510,7 @@ async def handle_document(message: Message, state: FSMContext):
             user_id=user_id,
             input_file_bytes=file_bytes,
             input_filename=file_name,
+            input_image=[rasm_b64] if rasm_b64 else None,
             output_files=output_files,
             file_quota_out=file_quota_box,
             images_out=images, vidjet_out=vidjetlar,

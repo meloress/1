@@ -3976,6 +3976,7 @@ async def _run_file_task(
     image_queries: Optional[list] = None,
     image_cache: Optional[dict] = None,
     oldingi_javob: Optional[str] = None,
+    qoshimcha_fayllar: Optional[dict] = None,
 ) -> str:
     """run_python_sandbox tool chaqiruvini bajaradi.
 
@@ -4016,12 +4017,17 @@ async def _run_file_task(
     # qo'shtirnoqlar satrni buzdi (SyntaxError), uch urinish ketdi va
     # foydalanuvchi «texnik xatolik» oldi. Matn tayyor fayl bo'lib tursa
     # kod ikki qator bo'ladi va mazmun bir harf ham o'zgarmaydi.
+    rasm_soni = len(extra_files)
     if oldingi_javob:
         extra_files = {**extra_files,
                        "oldingi_javob.md": oldingi_javob.encode("utf-8")}
+    # Rasm bilan birga kelgan avvalgi hujjat (`messages.qoshimcha_fayl`):
+    # sandbox'ning bitta kirish o'rni rasmga band, hujjat shu yerdan kiradi.
+    if qoshimcha_fayllar:
+        extra_files = {**extra_files, **qoshimcha_fayllar}
 
     logger.info(f"[FileTask] round={round_num}, kod uzunligi={len(code)}, "
-                f"rasm={len(extra_files) - bool(oldingi_javob)}")
+                f"rasm={rasm_soni}")
     result = await run_in_sandbox(code, input_file_bytes, input_filename,
                                   extra_files=extra_files or None)
 
@@ -5297,6 +5303,7 @@ async def get_openai_reply(
     user_id: Optional[int] = None,
     input_file_bytes: Optional[bytes] = None,
     input_filename: Optional[str] = None,
+    qoshimcha_fayllar: Optional[dict] = None,
     output_files: Optional[list] = None,
     file_quota_out: Optional[list] = None,
     # Internetdan topilgan rasmlar shu ro'yxatga yoziladi (chaqiruvchi uni
@@ -6111,6 +6118,7 @@ async def get_gpt_reply(
     user_id: Optional[int] = None,
     input_file_bytes: Optional[bytes] = None,
     input_filename: Optional[str] = None,
+    qoshimcha_fayllar: Optional[dict] = None,
     output_files: Optional[list] = None,
     file_quota_out: Optional[list] = None,
     images_out: Optional[list] = None,
@@ -6131,6 +6139,7 @@ async def get_gpt_reply(
         user_id=user_id,
         input_file_bytes=input_file_bytes,
         input_filename=input_filename,
+        qoshimcha_fayllar=qoshimcha_fayllar,
         output_files=output_files,
         file_quota_out=file_quota_out,
         images_out=images_out,
