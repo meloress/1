@@ -2832,6 +2832,154 @@ async def biznes_panel_stats() -> Dict[str, Any]:
             "token": token['biznes'] or 0, "token_jami": token['jami'] or 0}
 
 
+# Bot mijozga yetkazgan javob (avtomat o'zi yoki egasi «Yuborish» bosgan
+# qoralama) va egasiga uzatilgan savol — `biznes_ekran_stat` bilan bir xil.
+_BIZNES_JAVOB_TURLARI = ["biznes_avtojavob", "biznes_yuborildi", "biznes_uzatish"]
+
+
+@with_db_retry()
+async def biznes_panel_egalar() -> List[Dict[str, Any]]:
+    """Panelning «Biznes» ro'yxati: Business'ni bir marta bo'lsa ham ulagan
+    HAR ega, bitta so'rovda (egalar o'nlab — har ega uchun alohida so'rov
+    ro'yxatni har ochishda N marta bazaga olib borardi).
+
+    ⚠️ Pro sharti `pro_tarifmi()` bilan BIR XIL bo'lishi shart (admin ham
+    Pro, tarif 'free' emas va muddati o'tmagan): bot mijozga javob berish-
+    bermasligini o'shandan biladi. Ikki xil shart — panel «ishlayapti»
+    deydi, bot esa jim.
+
+    «Bugun» — Toshkent kuni. `biznes_ekran_stat` dagi `::date = $2` emas,
+    oraliq: bu so'rov HAMMA egalar bo'yicha yuradi va `idx_activity_time`
+    faqat ustunning o'zi solishtirilganda ishlaydi.
+
+    Mijoz xabarlarining MATNI bu yerda yo'q — faqat sonlar."""
+    global pool
+    if pool is None:
+        await create_db_pool()
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            '''
+            WITH ul AS (
+                SELECT owner_id,
+                       bool_or(yoqilgan AND conn_id NOT LIKE 'ig:%') AS telegram,
+                       bool_or(yoqilgan AND conn_id LIKE 'ig:%') AS instagram,
+                       bool_or(yoqilgan AND (huquqlar->>'can_reply')::boolean)
+                           AS javob_huquqi,
+                       (array_agg(rejim ORDER BY yoqilgan DESC, yangilangan DESC))[1]
+                           AS rejim,
+                       MAX(yangilangan) AS yangilangan
+                FROM biznes_ulanish GROUP BY owner_id
+            ), bugun AS (
+                SELECT user_id AS owner_id,
+                       COUNT(*) FILTER (WHERE activity_type <> 'biznes_uzatish') AS javob,
+                       COUNT(*) FILTER (WHERE activity_type = 'biznes_uzatish') AS uzatish
+                FROM user_activity
+                WHERE activity_type = ANY($1::text[])
+                  AND activity_time >= (date_trunc('day', NOW() AT TIME ZONE 'Asia/Tashkent')
+                                        AT TIME ZONE 'Asia/Tashkent')
+                GROUP BY user_id
+            ), kut AS (
+                SELECT owner_id, COUNT(*) AS soni FROM biznes_loyiha
+                WHERE holat = 'kutmoqda'
+                  AND yaratilgan > NOW() - make_interval(hours => $2::int)
+                GROUP BY owner_id
+            ), mij AS (
+                SELECT owner_id, COUNT(*) AS soni FROM biznes_mijoz GROUP BY owner_id
+            )
+            SELECT ul.owner_id, ul.telegram, ul.instagram, ul.javob_huquqi,
+                   ul.rejim, ul.yangilangan, u.tg_ism, u.username,
+                   (EXISTS (SELECT 1 FROM admins a WHERE a.user_id = ul.owner_id)
+                    OR EXISTS (SELECT 1 FROM superadmins s WHERE s.user_id = ul.owner_id)
+                    OR (COALESCE(u.plan_type, 'free') <> 'free'
+                        AND (u.premium_until IS NULL OR u.premium_until > NOW())))
+                       AS pro,
+                   COALESCE(b.javob, 0) AS javob, COALESCE(b.uzatish, 0) AS uzatish,
+                   COALESCE(k.soni, 0) AS kutayotgan, COALESCE(m.soni, 0) AS mijozlar,
+                   t.boshi AS tozalash_boshi
+            FROM ul
+            LEFT JOIN users u ON u.user_id = ul.owner_id
+            LEFT JOIN bugun b ON b.owner_id = ul.owner_id
+            LEFT JOIN kut k ON k.owner_id = ul.owner_id
+            LEFT JOIN mij m ON m.owner_id = ul.owner_id
+            LEFT JOIN biznes_tozalash t ON t.owner_id = ul.owner_id
+            ''', _BIZNES_JAVOB_TURLARI, BIZNES_LOYIHA_TTL_SOAT)
+    return [dict(r) for r in rows]
+
+
+@with_db_retry()
+async def biznes_panel_ega(owner_id: int) -> Optional[Dict[str, Any]]:
+    """Panel profilidagi «Biznes» bloki — bitta ega. Ulanish qatori yo'q
+    bo'lsa None (bu odam Business'ni hech qachon ulamagan).
+
+    ⛔️ Instagram `token` — sir, bu yerda o'qilmaydi ham. Bilim va uslubning
+    MATNI ham yo'q — faqat bor-yo'qligi va hajmi: panel adminning ishi
+    «bot nega yomon javob beryapti» degan savolga javob, egasining biznes
+    ma'lumotini o'qish emas.
+
+    Pauza — `biznes_chat_holati()` dagi shart: faqat egasi o'zi yozgani
+    botni to'xtatadi, eski 'uzatish' pauzalari bot uchun yo'q narsa."""
+    global pool
+    if pool is None:
+        await create_db_pool()
+    async with pool.acquire() as conn:
+        ulanishlar = await conn.fetch(
+            '''
+            SELECT u.conn_id LIKE 'ig:%' AS instagram, u.yoqilgan, u.huquqlar,
+                   u.rejim, u.ish_vaqti, u.avto_belgi, u.kutish_soniya,
+                   u.pauza_soat, u.yangilangan, i.username AS ig_username
+            FROM biznes_ulanish u
+            LEFT JOIN biznes_instagram i ON i.conn_id = u.conn_id AND i.owner_id = $1
+            WHERE u.owner_id = $1
+            ORDER BY u.yoqilgan DESC, u.yangilangan DESC
+            ''', owner_id)
+        if not ulanishlar:
+            return None
+        profil = await conn.fetchrow(
+            'SELECT length(bilim) AS bilim, uslub IS NOT NULL AS uslub, '
+            'uslub_egasi IS NOT NULL AS uslub_egasi, namuna_jami '
+            'FROM biznes_profil WHERE owner_id = $1', owner_id)
+        oy = await conn.fetchrow(
+            '''
+            SELECT COUNT(*) FILTER (WHERE activity_type <> 'biznes_uzatish') AS javob,
+                   COUNT(*) FILTER (WHERE activity_type = 'biznes_uzatish') AS uzatish
+            FROM user_activity
+            WHERE user_id = $1 AND activity_type = ANY($2::text[])
+              AND activity_time > NOW() - make_interval(days => 30)
+            ''', owner_id, _BIZNES_JAVOB_TURLARI)
+        mijoz = await conn.fetchrow(
+            'SELECT COUNT(*) AS jami, COUNT(*) FILTER '
+            '(WHERE oxirgi > NOW() - make_interval(days => 30)) AS faol '
+            'FROM biznes_mijoz WHERE owner_id = $1', owner_id)
+        chat = await conn.fetchrow(
+            '''
+            SELECT COUNT(*) FILTER (WHERE pauza_gacha > NOW()
+                                    AND pauza_sababi IS DISTINCT FROM 'uzatish') AS pauza,
+                   COUNT(*) FILTER (WHERE ochirilgan) AS ochirilgan
+            FROM biznes_chat WHERE owner_id = $1
+            ''', owner_id)
+        kut = await conn.fetchval(
+            "SELECT COUNT(*) FROM biznes_loyiha WHERE owner_id = $1 "
+            "AND holat = 'kutmoqda' "
+            "AND yaratilgan > NOW() - make_interval(hours => $2::int)",
+            owner_id, BIZNES_LOYIHA_TTL_SOAT)
+        tozalash = await conn.fetchval(
+            'SELECT boshi FROM biznes_tozalash WHERE owner_id = $1', owner_id)
+    return {
+        "ulanishlar": [{**dict(r), "huquqlar": json.loads(r['huquqlar'])
+                        if isinstance(r['huquqlar'], str) else dict(r['huquqlar'] or {})}
+                       for r in ulanishlar],
+        "bilim": (profil['bilim'] or 0) if profil else 0,
+        "uslub": bool(profil and profil['uslub']),
+        "uslub_egasi": bool(profil and profil['uslub_egasi']),
+        "namuna_jami": (profil['namuna_jami'] or 0) if profil else 0,
+        "oy_javob": oy['javob'] or 0, "oy_uzatish": oy['uzatish'] or 0,
+        "mijozlar": mijoz['jami'] or 0, "faol_mijozlar": mijoz['faol'] or 0,
+        "pauza": chat['pauza'] or 0, "ochirilgan": chat['ochirilgan'] or 0,
+        "kutayotgan": kut or 0,
+        "tozalash_boshi": tozalash,
+    }
+
+
 # Bot @uzchatgptaibot -> @vexonai ga ko'chgan payt (2227190 commit'i). VAQTINCHALIK:
 # panelning «Ko'chish» kartasi uchun, eski bot o'chirilgach olib tashlanadi.
 KOCHISH_VAQTI = datetime(2026, 10, 25, 8, 40, tzinfo=TASHKENT_TZ)

@@ -439,6 +439,8 @@ silently, in one line each:
   Telegram's «already refunded» finishes the database half (9a).
 - Client IP is the **rightmost** `X-Forwarded-For` entry; `X-Frame-Options` must never be added.
 - No `<table>` in the panel; every list is `.rows > .row`. Run `node --check` after any JS edit.
+- No `id` twice in `panel.html` (`test_web_biznes.py` 11a): `$()` returns the first, so a
+  reused `b-rows` would have drawn the broadcasts into the Biznes pane (caught on the stand). Odamlar → Biznes is read-only.
 
 ## Promo videos (not part of the bot)
 

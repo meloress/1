@@ -2101,6 +2101,168 @@ async def broadcast_cancel(request: web.Request):
     return web.json_response({"ok": True})
 
 
+# ── Biznes egalari (Odamlar → Biznes) ─────────────────────────────
+# Faqat O'QIYDI: egasining rejimi, bilimi, chatlari — uning o'z qarori,
+# panel ularni o'zgartirmaydi. Mijozlarning yozishmasi ham bu yerga
+# kelmaydi — faqat sonlar.
+
+# Eng yomonidan: ro'yxat «muammolilar» filtri va rang shu tartibga tayanadi.
+BIZNES_HOLATLARI = ("uzilgan", "pro_yoq", "huquq_yoq", "avtomat_yopiq", "ishlayapti")
+
+
+def biznes_holati(*, telegram: bool, instagram: bool, pro: bool,
+                  javob_huquqi: bool, rejim: Optional[str], avtomat_ochiq: bool) -> str:
+    """Bot shu egasi uchun hozir ishlayaptimi — sof funksiya.
+
+    Shartlar botning o'zidan: Pro'siz egada biznes imkoniyatlari yopiq
+    (`biznes.ulanish_matni`); «Xabarlarga javob berish» huquqisiz bot
+    egasi nomidan hech narsa yubora olmaydi — avtomat ham, qoralama ham,
+    `.javob` ham (`_toxtash_sababi`, `HUQUQ` jadvali); faqat `kuzatuv`
+    rejimi yubormaydi. Avtomat rejimdagi ega bot bo'ylab avtomat yopiq
+    bo'lsa (`BIZNES_AVTOMAT_OCHIQ`) javob olmaydi."""
+    if not (telegram or instagram):
+        return "uzilgan"
+    if not pro:
+        return "pro_yoq"
+    if rejim != "kuzatuv" and not javob_huquqi:
+        return "huquq_yoq"
+    if rejim == "avtomat" and not avtomat_ochiq:
+        return "avtomat_yopiq"
+    return "ishlayapti"
+
+
+def _utc(dt: Any) -> Any:
+    """`biznes_ulanish.yangilangan` — mintaqasiz TIMESTAMP (UTC). Usiz
+    `_sana()` uni serverning MAHALLIY vaqti deb o'qirdi."""
+    if isinstance(dt, datetime) and dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def _tozalash_sanasi(boshi: Any) -> Optional[str]:
+    """Suhbatlar qachon o'chadi (o'tgan bo'lsa — allaqachon o'chgan)."""
+    from core.config import BIZNES_TOZALASH_KUN
+    if not isinstance(boshi, datetime):
+        return None
+    return _sana(boshi + timedelta(days=BIZNES_TOZALASH_KUN))
+
+
+def _rejim_nomlari() -> Dict[str, str]:
+    # Botning o'z nomlari (egasi /biznes'da shuni ko'radi) — panel qayta
+    # yozmaydi. Tavsifida HTML bor, shuning uchun faqat nomi.
+    from handlers import biznes as biznes_module
+    return {k: v[0] for k, v in biznes_module.REJIM_NOMI.items()}
+
+
+@admin_only
+async def biznes_egalar(request: web.Request):
+    """Business'ni ulagan har ega: holati, rejimi, bugungi ishi."""
+    from handlers import biznes as biznes_module
+    avtomat = bool(biznes_module.BIZNES_AVTOMAT_OCHIQ)
+    nomlar = _rejim_nomlari()
+    qatorlar = []
+    for r in await database_module.biznes_panel_egalar():
+        holat = biznes_holati(
+            telegram=bool(r["telegram"]), instagram=bool(r["instagram"]),
+            pro=bool(r["pro"]), javob_huquqi=bool(r["javob_huquqi"]),
+            rejim=r["rejim"], avtomat_ochiq=avtomat)
+        qatorlar.append({
+            "user_id": r["owner_id"],
+            "tg_ism": r["tg_ism"],
+            "username": r["username"],
+            "holat": holat,
+            "rejim": r["rejim"],
+            "rejim_nomi": nomlar.get(r["rejim"], r["rejim"]),
+            "instagram": bool(r["instagram"]),
+            "pro": bool(r["pro"]),
+            "javob": r["javob"],
+            "uzatish": r["uzatish"],
+            "kutayotgan": r["kutayotgan"],
+            "mijozlar": r["mijozlar"],
+            "yangilangan": _sana(_utc(r["yangilangan"])),
+            "tozalash": (_tozalash_sanasi(r["tozalash_boshi"])
+                         if holat in ("uzilgan", "pro_yoq") else None),
+        })
+    # Muammolilar tepada (ular admin aralashadigan joy), keyin bugun eng
+    # ko'p ishlagani. `user_id` — teng holatda tartib har safar bir xil.
+    qatorlar.sort(key=lambda q: (BIZNES_HOLATLARI.index(q["holat"]),
+                                 -(q["javob"] + q["uzatish"]), -q["mijozlar"], q["user_id"]))
+    return web.json_response({"egalar": qatorlar, "avtomat_ochiq": avtomat})
+
+
+@admin_only
+async def biznes_ega(request: web.Request):
+    """Bitta ega — profil ichidagi «Biznes» bloki. Ega bo'lmasa `ega: false`
+    (404 emas: profil har odam uchun so'raydi, bu xato emas)."""
+    uid = _target(request)
+    from handlers import biznes as biznes_module
+    from core.config import BIZNES_BILIM_MAX
+    # Hammasi o'qish — parallel (WEB_PANEL.md «second pass»). Javob
+    # kutayotganlar — «💼 Biznes» mavzusidagi holat bloki bilan bir xil
+    # shart (24 soat, darhol), ya'ni egasi botda ko'rgan son.
+    d, bugun, javobsiz, pro = await asyncio.gather(
+        database_module.biznes_panel_ega(uid),
+        database_module.biznes_ekran_stat(uid, datetime.now(TIMEZONE).date()),
+        database_module.biznes_javobsizlar(24 * 60, 0, owner_id=uid),
+        database_module.pro_tarifmi(uid),
+    )
+    if d is None:
+        return web.json_response({"ega": False})
+
+    yoqilgan = [u for u in d["ulanishlar"] if u["yoqilgan"]]
+    # Rejim — ro'yxatdagi kabi: yoqilgan, eng yangi ulanishniki
+    # (`biznes_panel_ega` shu tartibda qaytaradi).
+    rejim = d["ulanishlar"][0]["rejim"]
+    holat = biznes_holati(
+        telegram=any(not u["instagram"] for u in yoqilgan),
+        instagram=any(u["instagram"] for u in yoqilgan),
+        pro=bool(pro),
+        javob_huquqi=any(u["huquqlar"].get("can_reply") for u in yoqilgan),
+        rejim=rejim, avtomat_ochiq=bool(biznes_module.BIZNES_AVTOMAT_OCHIQ))
+    nomlar = _rejim_nomlari()
+    return web.json_response({
+        "ega": True,
+        "holat": holat,
+        "rejim": rejim,
+        "rejim_nomi": nomlar.get(rejim, rejim),
+        "ulanishlar": [{
+            "turi": "instagram" if u["instagram"] else "telegram",
+            "yoqilgan": bool(u["yoqilgan"]),
+            "ig_username": u["ig_username"],
+            # Mijozga javobga ta'sir qiladigan ikki huquq, botning o'z nomlari
+            # bilan. `HUQUQ_NOMI` da profil/hikoya huquqlari ham bor
+            # (`HUQUQ_NOMI.update`) — ular javob berishga tegmaydi.
+            "huquqlar": [{"nom": biznes_module.HUQUQ_NOMI[k], "bor": bool(u["huquqlar"].get(k))}
+                         for k in ("can_reply", "can_read_messages")],
+            "ish_vaqti": u["ish_vaqti"],
+            "kutish_soniya": u["kutish_soniya"],
+            "pauza_soat": u["pauza_soat"],
+            "yangilangan": _sana(_utc(u["yangilangan"])),
+        } for u in d["ulanishlar"]],
+        "bilim": {"belgi": d["bilim"], "max": BIZNES_BILIM_MAX},
+        "uslub": {"organilgan": d["uslub"], "egasi_qoidasi": d["uslub_egasi"],
+                  "namunalar": d["namuna_jami"]},
+        "bugun": {"javob": bugun["javob"], "uzatish": bugun["uzatish"]},
+        "oy": {
+            "javob": d["oy_javob"], "uzatish": d["oy_uzatish"],
+            # «Qoralamaning necha foizi o'zgartirilmay ketdi» — botning
+            # qanchalik to'g'ri yozayotgani. `null` — qoralama yo'q, «0%» emas.
+            "qoralama": bugun["yuborilgan"],
+            "tahrirsiz_foiz": (round(100 * bugun["tahrirsiz"] / bugun["yuborilgan"])
+                               if bugun["yuborilgan"] else None),
+        },
+        "mijozlar": {"jami": d["mijozlar"], "faol": d["faol_mijozlar"]},
+        "hozir": {
+            # `biznes_javobsizlar` 50 tadan ortig'ini qaytarmaydi.
+            "javobsiz": len(javobsiz), "javobsiz_kop": len(javobsiz) >= 50,
+            "kutayotgan": d["kutayotgan"],
+            "pauza": d["pauza"], "ochirilgan": d["ochirilgan"],
+        },
+        "tozalash": (_tozalash_sanasi(d["tozalash_boshi"])
+                     if holat in ("uzilgan", "pro_yoq") else None),
+    })
+
+
 @admin_only
 async def meta(request: web.Request):
     """Panel bir marta o'qiydigan ro'yxatlar — YAGONA MANBADAN.
@@ -2166,3 +2328,5 @@ def register(app: web.Application) -> None:
     app.router.add_post("/api/karta", karta_set)
     app.router.add_get("/api/broadcasts", broadcasts)
     app.router.add_delete("/api/broadcasts/{broadcast_id}", broadcast_cancel)
+    app.router.add_get("/api/biznes", biznes_egalar)
+    app.router.add_get("/api/biznes/{user_id}", biznes_ega)

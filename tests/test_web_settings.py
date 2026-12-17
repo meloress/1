@@ -416,7 +416,8 @@ async def main():
         assert not qoriqsiz, f"@admin_only yo'q: {qoriqsiz}"
         # 33: +2 — GET/POST /api/karta (karta to'lovi sozlamasi, 2026-10-30).
         # 34: +1 — POST /api/users/<id>/tglink (usernamesiz odamga mention, 2026-11-05).
-        assert len(marshrutlar) == 34, f"marshrutlar soni kutilgandan boshqa ({len(marshrutlar)} ta)"
+        # 36: +2 — GET /api/biznes va /api/biznes/<id> (Biznes egalari, 2026-12-17).
+        assert len(marshrutlar) == 36, f"marshrutlar soni kutilgandan boshqa ({len(marshrutlar)} ta)"
         print(f"[13] {len(marshrutlar)} ta marshrutning hammasi @admin_only bilan OK")
 
         # ── 14) ⭐ TELEGRAM RAD ETSA GURUH SAQLANMAYDI ──────────────

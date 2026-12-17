@@ -1809,7 +1809,7 @@
 
   /* Besh bo'lim (2026-11-19): har biri o'z ichki tablarining hammasini
      BIR yuklashda oladi — sozlamalar() va jurnal() oldindan shunday edi. */
-  function odamlarEkran() { return Promise.all([jadvalYukla(), kuzatuv()]); }
+  function odamlarEkran() { return Promise.all([jadvalYukla(), kuzatuv(), biznesYukla()]); }
   function hisobotEkran() { return Promise.all([statistika(), jurnal()]); }
 
   function ekranYukla(nom) {
@@ -1958,6 +1958,158 @@
     });
   }
 
+  /* ══ BIZNES EGALARI (Odamlar → Biznes) ═════════════════════════
+     Faqat o'qish. Egalar o'nlab — butun ro'yxat bir so'rovda keladi va
+     «Muammoli» filtri serverga qayta bormaydi. Tartib serverniki
+     (muammolilar tepada). */
+  var bEgalar = [], bFiltr = "hammasi";
+
+  function biznesTeg(holat) {
+    var h = S.biznes.holat[holat] || { nom: holat, ton: "" };
+    return '<span class="tag ' + h.ton + '">' + xavfsiz(h.nom) + "</span>";
+  }
+
+  function biznesMuammomi(e) { return e.holat !== "ishlayapti"; }
+
+  // Server bergan sana o'tgan bo'lsa — suhbatlar allaqachon o'chgan.
+  function tozalashMatn(iso) {
+    var d = pars(iso);
+    return d ? S.biznes.tozalash(qisqa(iso), d.getTime() <= Date.now()) : "";
+  }
+
+  function biznesChiz() {
+    var f = $("bz-chiplar");
+    if (!f.dataset.tayyor) {
+      f.dataset.tayyor = "1";
+      f.innerHTML = Object.keys(S.biznes.chip).map(function (k) {
+        return '<button class="chip" data-bfiltr="' + k + '" aria-pressed="' +
+          (k === bFiltr) + '">' + xavfsiz(S.biznes.chip[k]) +
+          ' <span class="n" id="bz-c-' + k + '">—</span></button>';
+      }).join("");
+      f.addEventListener("click", function (e) {
+        var b = e.target.closest("[data-bfiltr]");
+        if (!b) return;
+        bFiltr = b.dataset.bfiltr;
+        f.querySelectorAll(".chip").forEach(function (o) {
+          o.setAttribute("aria-pressed", o === b ? "true" : "false");
+        });
+        titroq("tanlov");
+        biznesChiz();
+      });
+    }
+    var muammo = bEgalar.filter(biznesMuammomi);
+    var sanoq = { hammasi: bEgalar.length, muammo: muammo.length };
+    Object.keys(sanoq).forEach(function (k) { $("bz-c-" + k).textContent = son(sanoq[k]); });
+
+    var royxat = bFiltr === "muammo" ? muammo : bEgalar;
+    var u = S.biznes.ustun;
+    $("bz-rows").innerHTML = royxat.length
+      ? '<div class="rbosh"><span>' + xavfsiz(u[0]) + '</span><span class="ong">' + xavfsiz(u[1]) +
+        "</span></div>" +
+        royxat.map(function (e) {
+          // Ikkinchi satr: qanday ishlaydi, bugun nima qildi, nima kutyapti.
+          // ⚠️ Bugungi son alohida ustun EMAS: 360 px da u ismni «Bekzod T…»
+          // gacha qisib, izohni 4 qatorga sindirardi (stend, 2026-12-17).
+          // Nol bo'lsa yozilmaydi — uzilgan egada «0 javob · 0» shovqin.
+          var izoh = [e.holat === "uzilgan"
+                        ? "uzilgan " + nisbiy(e.yangilangan) : e.rejim_nomi];
+          if (e.javob || e.uzatish) {
+            izoh.push("bugun " + son(e.javob) + " javob" +
+                      (e.uzatish ? ", " + son(e.uzatish) + " uzatildi" : ""));
+          }
+          izoh.push(son(e.mijozlar) + " mijoz");
+          if (e.instagram) izoh.push("Instagram");
+          if (e.kutayotgan) izoh.push(son(e.kutayotgan) + " qoralama kutmoqda");
+          if (e.tozalash) izoh.push(tozalashMatn(e.tozalash));
+          return '<div class="row bosiladi" data-uid="' + xavfsiz(e.user_id) + '" data-un="' +
+            xavfsiz(e.username || "") + '"><div class="person">' +
+            avatar(shaxs(e), e.pro) +
+            "<div><b>" + xavfsiz(nomi(e)) + "</b><span>" + xavfsiz(izoh.join(" · ")) +
+            "</span></div></div>" + biznesTeg(e.holat) + "</div>";
+        }).join("")
+      : boshHolat(bFiltr === "muammo" && bEgalar.length ? S.biznes.boshMuammo : S.biznes.bosh);
+  }
+
+  /* Xato butun «Odamlar»ni yiqitmaydi: Ro'yxat va Kuzatuv ishlayversin,
+     xato faqat shu varaqda «Qayta urinish» bilan turadi. */
+  function biznesYukla() {
+    var n = navbatOl("biznes");
+    return ol("/api/biznes").then(function (d) {
+      if (eskirganmi("biznes", n)) return;
+      bEgalar = d.egalar || [];
+      biznesChiz();
+    }).catch(function (e) {
+      console.error("[panel] biznes:", e);
+      var joy = $("bz-rows");
+      joy.innerHTML = "";
+      joy.appendChild(xatoHolat(function () { biznesYukla(); }));
+    });
+  }
+
+  /* Profil ichidagi «Biznes» bloki. Profil bunisiz ochiladi va kutmaydi:
+     ko'p odam Business'ni ulamagan, ularga bu so'rov `ega: false` qaytaradi.
+     ⚠️ Javob kelguncha admin boshqa profilni ochgan bo'lishi mumkin —
+     shuning uchun `uOchiq` bilan solishtiriladi, aks holda bir odamning
+     Biznes bloki boshqasining profilida chiqardi. */
+  function biznesBlok(uid) {
+    var joy = $("u-biznes");
+    joy.hidden = true;
+    ol("/api/biznes/" + uid).then(function (b) {
+      if (!b.ega || !uOchiq || uOchiq.user_id !== uid) return;
+      var h = S.biznes.holat[b.holat] || { izoh: "" };
+      var qator = function (nom, izoh, teg) {
+        return '<div class="row"><div class="t"><b>' + xavfsiz(nom) + "</b><span>" +
+          xavfsiz(izoh) + "</span></div>" + (teg || "") + "</div>";
+      };
+      var hol = qator(b.rejim_nomi, h.izoh, biznesTeg(b.holat));
+      if (!b.bilim.belgi) {
+        hol += qator("Bilim", S.biznes.bilimYoq, '<span class="tag warn">Yo\'q</span>');
+      }
+      if (b.tozalash) hol += qator("Ma'lumot", tozalashMatn(b.tozalash), "");
+      $("u-biznes-holat").innerHTML = hol;
+
+      var facts = [
+        { k: "Bugun", v: son(b.bugun.javob) + " javob · " + son(b.bugun.uzatish) + " uzatildi" },
+        { k: "30 kunda", v: son(b.oy.javob) + " javob · " + son(b.oy.uzatish) + " uzatildi" },
+        { k: "Qoralama o'zgarmay ketdi",
+          v: foiz(b.oy.tahrirsiz_foiz) + (b.oy.qoralama ? " · " + son(b.oy.qoralama) + " tadan" : "") },
+        { k: "Mijozlar", v: son(b.mijozlar.jami) + " · 30 kunda " + son(b.mijozlar.faol) },
+        { k: "Javob kutmoqda", v: son(b.hozir.javobsiz) + (b.hozir.javobsiz_kop ? "+" : "") },
+        { k: "Qoralama kutmoqda", v: son(b.hozir.kutayotgan) },
+        { k: "Bot to'xtagan chat",
+          v: son(b.hozir.pauza) + (b.hozir.ochirilgan ? " · o'chirilgan " + son(b.hozir.ochirilgan) : "") },
+        { k: "Uslub", v: (b.uslub.organilgan ? "o'rganilgan" : "hali yo'q") + " · " +
+                         son(b.uslub.namunalar) + " namuna" +
+                         (b.uslub.egasi_qoidasi ? " · o'z qoidasi" : "") }
+      ];
+      // Bilim yo'q bo'lsa u yuqorida ogohlantirish qatori — ikki marta emas.
+      if (b.bilim.belgi) {
+        facts.push({ k: "Bilim", v: son(b.bilim.belgi) + " / " + son(b.bilim.max) + " belgi" });
+      }
+      $("u-biznes-facts").innerHTML = facts.map(function (f) {
+        return '<div class="fact"><p class="k">' + xavfsiz(f.k) + '</p><p class="v">' +
+               xavfsiz(f.v) + "</p></div>";
+      }).join("");
+
+      $("u-biznes-ulanish").innerHTML = b.ulanishlar.map(function (u) {
+        var nom = u.turi === "instagram"
+          ? "Instagram" + (u.ig_username ? " @" + u.ig_username : "") : "Telegram Business";
+        var izoh = u.huquqlar.map(function (x) { return (x.bor ? "✓ " : "✗ ") + x.nom; });
+        // Ish vaqti va kutish faqat «O'zi javob bersin» rejimida ma'noli.
+        if (b.rejim === "avtomat") {
+          izoh.push("ish vaqti: " + (u.ish_vaqti || S.biznes.doim));
+          izoh.push("javobdan oldin " + son(u.kutish_soniya) + " s");
+        }
+        return '<div class="row"><div class="t"><b>' + xavfsiz(nom) + "</b><span>" +
+          xavfsiz(izoh.join(" · ")) + "</span></div>" +
+          '<span class="tag ' + (u.yoqilgan ? "ok" : "ban") + '">' +
+          (u.yoqilgan ? "Ulangan" : "Uzilgan") + "</span>" +
+          '<span class="hint num">' + xavfsiz(nisbiy(u.yangilangan)) + "</span></div>";
+      }).join("");
+      joy.hidden = false;
+    }).catch(function (e) { console.error("[panel] biznes profil:", e); });
+  }
+
   /* ══ BITTA FOYDALANUVCHI ════════════════════════════════════════ */
   async function kartochka(uid) {
     var d = await ol("/api/users/" + uid);
@@ -2018,6 +2170,7 @@
     $("a-kunlar").hidden = true;
     $("a-xabar").hidden = true;
     natija("");
+    biznesBlok(d.user_id);
     S.ekran.profil[1] = "ID " + d.user_id;
     go("profil");
   }
@@ -2220,7 +2373,7 @@
 
   function jadval() {
     // Odam ko'rinadigan har ro'yxatdan — profilga (`kartochka` o'zi `go("profil")`).
-    ["s-token", "s-top", "xatolar", "j-xatolar"].forEach(function (id) {
+    ["s-token", "s-top", "xatolar", "j-xatolar", "bz-rows"].forEach(function (id) {
       delegat(id, "data-uid", function (uid) {
         if (Date.now() - menyuVaqt < 700) return;      // `urows` dagi izoh
         titroq("light");
@@ -3214,7 +3367,7 @@
 
   function bosibTurish() {
     var vaqtlagich = null, x0 = 0, y0 = 0, uzoq = false;
-    ["urows", "s-top"].forEach(function (id) {
+    ["urows", "s-top", "bz-rows"].forEach(function (id) {
       var joy = $(id);
       if (!joy) return;
       joy.addEventListener("touchstart", function (e) {

@@ -341,6 +341,14 @@ Some are structural guards rather than feature tests, and they earn their keep o
   refreshed — and its check 11 proves the panel goes through the *same* admin-removal
   gate as the bot. `test_web_promo.py` check 6 pins `extend=True` on gifted Pro (without
   it a gift wipes the days the user already had).
+- `test_web_biznes.py` — Odamlar → **Biznes** and the «Biznes» block in the profile
+  (2026-12-17). Offline. Check 1 is the state table: the panel may say «Ishlayapti» only
+  when the bot would really answer (Pro, a live connection, `can_reply` outside `kuzatuv`,
+  the global avtomat switch). Check 5 pins the naive `biznes_ulanish.yangilangan` being read
+  as **UTC**, check 8 that neither the Instagram token nor a customer's text reaches the
+  JSON, check 11a that **no `id` repeats in `panel.html`** — the list was first named
+  `b-rows`, which is the broadcast list's id, so the broadcasts would have been drawn into
+  the Biznes pane and nothing else noticed.
 - `test_panel_raqamlar.py` — the one that exists because the numbers on a single screen
   disagreed with each other. It reads the **text of the SQL**, so it needs no database and
   still fails the moment a definition is written a second time: that "Pro" means one thing

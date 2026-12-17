@@ -498,7 +498,7 @@ a fake bot — at 360 / 390 / 600 / 1536 px. Every fix below is guarded by
 Second pass, same day:
 
 - ⭐ **Five sections, the same on the rail and on the tab bar** [14, `test_web_panel` 2-3]:
-  Boshqaruv · Odamlar (Ro'yxat · Kuzatuv) · O'sish (Promokod · Sovg'a · Referal · Tarqatma)
+  Boshqaruv · Odamlar (Ro'yxat · Kuzatuv · Biznes, the last since 2026-12-17) · O'sish (Promokod · Sovg'a · Referal · Tarqatma)
   · Hisobot (Faollik · Daromad · Audit · Xatolar) · Sozlamalar (Limit · Ta'til · Karta ·
   Adminlar). Seven screens with five tab-bar slots meant Statistika and Tarqatma were
   reachable on a phone only from a card at the very bottom of Boshqaruv. A section loads all
@@ -662,3 +662,28 @@ Third part (checks 13-15):
 - **`@bir_marta` drops the same route's other cached answers on success.** The key is
   user + path + body, so ban → unban → ban inside 10 s replayed the first «banned» without
   running it (`test_bir_marta.py` 9). An exact repeat is still swallowed.
+
+### Biznes owners: read-only, inside Odamlar (2026-12-17)
+
+Odamlar → **Biznes** lists every owner who ever connected Telegram Business or Instagram;
+a row opens the ordinary profile, which gets a «Biznes» block (`/api/biznes`,
+`/api/biznes/<id>`, both GET).
+
+- ⛔️ **Read-only on purpose.** Mode, Knowledge and per-chat pauses are the owner's own
+  decisions; an admin changing them behind the owner's back is a support problem, not a
+  fix. A «pause this owner» button was left as the owner's decision.
+- ⛔️ **Numbers only.** No customer message text, no Knowledge or style text, and the
+  Instagram `token` is not even selected. The admin's question is «why is the bot not
+  answering», not «what are they selling».
+- ⚠️ **The state must match what the bot does** (`api.biznes_holati()`): no live
+  connection → «Uzilgan»; no Pro (`pro_tarifmi()` rule, admins count as Pro) → «Pro yo'q»;
+  no `can_reply` in any mode but `kuzatuv` → «Huquq yo'q»; `avtomat` while
+  `BIZNES_AVTOMAT_OCHIQ` is off → «Avtomat o'chiq». The list SQL repeats the Pro rule;
+  on pgserver it was checked against `pro_tarifmi()` owner by owner.
+- «Javob kutmoqda» is `biznes_javobsizlar(24*60, 0)` — the same call as the owner's
+  «💼 Biznes» topic, so the panel and the bot say the same number.
+- The list is a separate pane load: its failure shows «Qayta urinish» in that pane only,
+  Ro'yxat and Kuzatuv keep working. The profile block is fetched without blocking the
+  profile and is dropped if the admin opened another profile meanwhile (`uOchiq`).
+- ⚠️ Today's numbers sit in the second line, not in a third column: at 360 px a column
+  squeezed the name to «Bekzod T…» and broke the line into four.

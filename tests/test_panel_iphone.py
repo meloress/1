@@ -318,7 +318,9 @@ def menyu_va_titroq():
           '"contextmenu"' in b and "menyuQator === row) return" in b
           and '"Escape"' in b and "menyuYop()" in b)
     check(11, "qatorlarda `data-un` (xavfsiz()dan o'tgan); matnlar lug'atda",
-          JS.count('data-un="\' +') == 2 and JS.count('xavfsiz(u.username || "")') == 2
+          # 3: Ro'yxat, «Faol foydalanuvchilar», Biznes egalari (2026-12-17).
+          JS.count('data-un="\' +') == 3
+          and len(re.findall(r'xavfsiz\(\w+\.username \|\| ""\)', JS)) == 3
           and all(k in SOZ for k in ("och:", "kuzat:", "tglinkKetdi:")))
 
     t = funksiya(JS, "titroq")

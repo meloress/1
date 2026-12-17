@@ -38,6 +38,7 @@ DML = re.compile(r"^\s*(SELECT|UPDATE|DELETE|INSERT|WITH)\b", re.I)
 ISTISNO = {
     ("biznes_keshni_yukla", "SELECT"): "ishga tushishda butun kesh yuklanadi",
     ("biznes_panel_stats", "SELECT"): "admin paneli — hamma egalar soni",
+    ("biznes_panel_egalar", "WITH"): "admin paneli «Biznes» ro'yxati — hamma egalar, faqat sonlar",
     ("kochish_stats", "SELECT"): "admin paneli — yangi botni ulagan/ulamagan egalar soni (vaqtinchalik)",
     ("eski_tarqatma_oluvchilar", "SELECT"): "admin /eski_xabar — ulamagan egalar ro'yxati (vaqtinchalik)",
     ("biznes_tozala", "DELETE"): "kunlik saqlash muddati (egasi kiritmasi yo'q)",

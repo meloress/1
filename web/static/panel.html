@@ -283,6 +283,7 @@
         <div class="subtabs" data-tabs="users">
           <button aria-current="true" data-pane="list">Ro'yxat</button>
           <button data-pane="watch">Kuzatuv</button>
+          <button data-pane="biznes">Biznes</button>
         </div>
 
         <div class="pane on" data-pane="list">
@@ -339,6 +340,18 @@
             <p class="natija" id="w-natija">&nbsp;</p>
           </div>
         </div>
+
+        <!-- Biznes egalari — FAQAT O'QISH: rejim, bilim, chatlar egasining
+             o'z qarori. Bosilgan qator odatdagi profilni ochadi, Biznes
+             tafsiloti o'sha profilning ichida (`u-biznes`). -->
+        <div class="pane" data-pane="biznes">
+          <div class="card">
+            <header><h2>Biznes egalari</h2></header>
+            <p class="hint" style="margin-bottom:var(--s-3)">Telegram Business yoki Instagram'ni ulagan har bir odam. Mijozlar yozishmasi ko'rinmaydi — faqat sonlar.</p>
+            <div class="chips" id="bz-chiplar" style="margin-bottom:var(--s-3)"></div>
+            <div class="rows ustunli" id="bz-rows"></div>
+          </div>
+        </div>
       </section>
 
       <!-- ══ BITTA FOYDALANUVCHI (ICHKI SAHIFA) ════════════════
@@ -365,6 +378,14 @@
           </div>
 
           <div class="facts" style="margin-top:var(--s-4)" id="u-facts"></div>
+
+          <!-- Faqat Business'ni ulagan odamda ko'rinadi (`/api/biznes/<id>`). -->
+          <div id="u-biznes" hidden style="margin-top:var(--s-4)">
+            <h2 style="font-size:var(--f-s);color:var(--ink-3);letter-spacing:.07em;text-transform:uppercase;margin-bottom:11px">Biznes</h2>
+            <div class="rows" id="u-biznes-holat"></div>
+            <div class="facts" style="margin-top:var(--s-3)" id="u-biznes-facts"></div>
+            <div class="rows" style="margin-top:var(--s-3)" id="u-biznes-ulanish"></div>
+          </div>
 
           <div class="grid2 even" style="margin-top:var(--s-4)">
             <div>

@@ -110,6 +110,32 @@ window.SOZ = {
     hammasi:   "Hammasi ko'rsatildi"
   },
 
+  /* ── Biznes egalari (Odamlar → Biznes, profil ichidagi blok) ── */
+  biznes: {
+    /* Kalitlar `api.BIZNES_HOLATLARI` bilan bir xil; `ton` — `.tag` rangi. */
+    holat: {
+      uzilgan:       { nom: "Uzilgan",          ton: "ban",
+                       izoh: "Bot egasining profilidan uzilgan — mijozlarga hech narsa ketmaydi." },
+      pro_yoq:       { nom: "Pro yo'q",         ton: "ban",
+                       izoh: "Ulangan, lekin Pro tugagan — Business imkoniyatlari yopiq." },
+      huquq_yoq:     { nom: "Huquq yo'q",       ton: "warn",
+                       izoh: "«Xabarlarga javob berish» huquqi berilmagan — bot egasi nomidan yoza olmaydi." },
+      avtomat_yopiq: { nom: "Avtomat o'chiq",   ton: "warn",
+                       izoh: "Ega «O'zi javob bersin» rejimida, lekin avtomat javob bot bo'ylab o'chirilgan (Sozlamalar → Ta'til)." },
+      ishlayapti:    { nom: "Ishlayapti",       ton: "ok",
+                       izoh: "Bot shu egasi uchun ishlayapti." }
+    },
+    chip:      { hammasi: "Hammasi", muammo: "Muammoli" },
+    bosh:      "Hali hech kim Business'ni ulamagan.",
+    boshMuammo: "Muammoli ega yo'q — hammasida bot ishlayapti.",
+    ustun:     ["Ega", "Holat"],
+    tozalash:  function (sana, otdi) {
+      return otdi ? "suhbatlari o'chirilgan" : "suhbatlari " + sana + " o'chadi";
+    },
+    bilimYoq:  "Bilim yozilmagan — bot ko'p savolni egasiga uzatadi.",
+    doim:      "doim"
+  },
+
   /* ── Promokodlar ───────────────────────────────────────────── */
   kod: {
     faol:     "Faol",
