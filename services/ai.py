@@ -5660,6 +5660,7 @@ async def get_openai_reply(
 
                     got_function_call = False
                     pending_calls = []
+                    final_response = None
 
                     async for event in stream:
                         et = event.type
@@ -5714,8 +5715,20 @@ async def get_openai_reply(
                                 search_performed = True
                         elif et == "response.output_item.done" and getattr(event.item, "type", None) == "function_call":
                             pending_calls.append(event.item)
+                        elif et in ("response.completed", "response.incomplete"):
+                            final_response = event.response
 
-                    final_response = await stream.get_final_response()
+                    # ⚠️ Yakuniy javob YUQORIDAGI hodisadan olinadi. SDK'ning
+                    # `get_final_response()` i faqat `response.completed` ni
+                    # biladi: oqim `response.incomplete` bilan tugasa (16 000
+                    # tokenlik chiqish limiti, fikrlash tokenlari bilan birga)
+                    # u RuntimeError otardi — odam butun matnni ko'rib turgan
+                    # javob «❌ Xatolik» ga almashar, «Qayta so'rash» esa xuddi
+                    # shu limitga urilardi. Pastdagi `incomplete` tekshiruvi
+                    # ilgari hech qachon ishlamagan. `response.failed` uchun
+                    # eski yo'l qoladi (xato otadi).
+                    if final_response is None:
+                        final_response = await stream.get_final_response()
                     _log_token_usage(final_response, resolved_model,
                                      total_rounds + 1, user_id)
                 avto_tatil.yaxshi()
@@ -5736,12 +5749,19 @@ async def get_openai_reply(
                 avto_tatil.xato(e)
                 raise
 
-        if not got_function_call:
+        uzildi = final_response.status == "incomplete"
+        # Asbob chaqiruvi YARMIDA uzilgan (`added` bor, `done` yo'q): chala
+        # chaqiruv bilan keyingi raundga o'tib bo'lmaydi — shu yerda tugaydi.
+        if not got_function_call or (uzildi and not pending_calls):
             for _q in (file_quota, image_quota):
                 if _q is not None:
                     await _q.refund_if_unused()
-            if final_response.status == "incomplete":
+            if uzildi:
                 logger.warning(f"GPT javobi incomplete tugadi: {final_response.incomplete_details}")
+                if not _matn_ketdi:
+                    # Ekranda hech narsa yo'q — jim qolgandan ko'ra xato:
+                    # handler «Qayta so'rash» tugmasini beradi, ball qaytadi.
+                    raise RuntimeError("javob limitga yetib uzildi, matn chiqmadi")
             return
 
         file_task_ran = False
@@ -5791,9 +5811,14 @@ async def get_openai_reply(
                     input_filename=input_filename,
                     output_files=output_files,
                     round_num=file_rounds + 1,
-                    rounds_left=MAX_FILE_ROUNDS - file_rounds,
+                    # Ikkala byudjetning KICHIGI: umumiy chegara fayl
+                    # byudjetidan oldin tugashi mumkin (/research: 5 qidiruv
+                    # + eshik) — shunda ham model «bu so'nggi urinish»ni bilsin.
+                    rounds_left=min(MAX_FILE_ROUNDS - file_rounds,
+                                    MAX_TOTAL_ROUNDS - total_rounds),
                     image_queries=args.get("image_queries"),
                     image_cache=file_image_cache,
+                    qoshimcha_fayllar=qoshimcha_fayllar,
                     oldingi_javob=next(
                         (m["content"] for m in reversed(recent)
                          if m.get("role") == "assistant"
