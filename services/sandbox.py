@@ -26,8 +26,17 @@ IZOLYATSIYA (nima himoyalangan va nima yo'q — ochiq-oydin):
     ponytail: 2-qatlam `_socket`/subprocess orqali aylanib o'tiladi — 1-qatlam
     ishlamasa bu to'liq himoya EMAS; ishga tushishda logda qaysi biri
     ishlagani yoziladi (`tarmoq_tekshir`).
+  ✓ ALOHIDA FOYDALANUVCHI (2026-12-17). Bot root bo'lsa (Railway konteyneri),
+    har bajarilish o'z uid'i bilan ishlaydi: botga signal yubora olmaydi,
+    uning `/proc` muhitini o'qiy olmaydi, boshqa odamning shu paytdagi ish
+    papkasini ko'rmaydi. Ishlamasa `foydalanuvchi_tekshir()` uni o'chiradi
+    va logda aytadi — fayl yasash to'xtab qolmaydi.
+  ✗ Bot KODI (`/app`) hamma o'qiy oladigan fayllar — bola ularni o'qiy oladi.
+    Sirlar u yerda emas (muhitda), shuning uchun bu ataylab qoldirilgan.
 """
 import asyncio
+import functools
+import itertools
 import logging
 import os
 import shutil
@@ -103,6 +112,10 @@ def _build_child_env(work_dir: Path) -> dict:
         "XDG_CONFIG_HOME": str(cache_dir),
         "HOME": str(work_dir),
         "TMPDIR": str(work_dir),
+        # Alohida uid `/etc/passwd` da yo'q: `getpass.getuser()` avval shu
+        # o'zgaruvchilarga qaraydi, topmasa KeyError bilan yiqiladi.
+        "USER": "sandbox",
+        "LOGNAME": "sandbox",
     }
     if os.name == "nt":  # mahalliy Windows'da sinash uchun
         env["SYSTEMROOT"] = os.environ.get("SYSTEMROOT", r"C:\Windows")
@@ -203,8 +216,35 @@ runpy.run_path("script.py", run_name="__main__")
 '''
 
 
-def _apply_limits() -> None:
-    """Bola-jarayonda exec'dan OLDIN chaqiriladi (faqat POSIX)."""
+# ⛔️ ALOHIDA FOYDALANUVCHI. Bola bot bilan bir xil uid'da ishlaganda model
+# yozgan bir qator kod botni o'chira olardi (`os.kill(os.getppid(), 9)`),
+# boshqa odamning shu paytdagi `/tmp/filetask_*` papkasini o'qiy olardi va
+# ish papkasidan tashqariga yoza olardi. uid almashtirish uchun bot root
+# bo'lishi kerak (Railway/Nixpacks konteyneri shunday); bo'lmasa eski xulq.
+_ROOT = _HAS_RESOURCE and hasattr(os, "geteuid") and os.geteuid() == 0
+# `foydalanuvchi_tekshir()` ishga tushishda sinaydi va ishlamasa o'chiradi.
+_ALOHIDA_UID = _ROOT
+_uid_sanoq = itertools.count()
+
+
+def _keyingi_uid() -> int:
+    """Har bajarilishga boshqa uid — bir vaqtdagi ikki bajarilish bir-birining
+    papkasini ko'rmasin. 20000…59999: tizim foydalanuvchilari (<1000) va
+    `nobody` (65534) dan uzoqda, 16 bitli uid xaritasiga sig'adi."""
+    return 20000 + next(_uid_sanoq) % 40000
+
+
+def _apply_limits(uid: Optional[int] = None) -> None:
+    """Bola-jarayonda exec'dan OLDIN chaqiriladi (faqat POSIX).
+
+    ⛔️ uid tushirish XATOSI yutilmaydi: preexec yiqilsa jarayon umuman ishga
+    tushmaydi. Yutilganda kod jimgina root bo'lib ishlar edi — himoya bor deb
+    o'ylab turganimizda. Tartib ham muhim: avval guruhlar, keyin gid, oxirida
+    uid (uid tushgach qolgan ikkisiga huquq qolmaydi)."""
+    if uid is not None:
+        os.setgroups([])
+        os.setgid(uid)
+        os.setuid(uid)
     if _SECCOMP:
         _tarmoqni_yop()
     # CPU: 55s yumshoq / 60s qattiq — timeout bilan bir xil tartibda.
@@ -339,6 +379,15 @@ async def run_in_sandbox(
         (work_dir / "script.py").write_text(code, encoding="utf-8")
         (work_dir / "_qoriqchi.py").write_text(_QORIQCHI, encoding="utf-8")
 
+        # Papka va ichidagi hamma narsa bola uid'iga beriladi (mkdtemp 0700 —
+        # boshqa uid kira olmaydi). Berib bo'lmasa bajarilish shu yerda
+        # to'xtaydi (`except` → «Sandbox xatosi»): jim root bo'lib ishlamaydi.
+        uid = None
+        if _ALOHIDA_UID:
+            uid = _keyingi_uid()
+            for yol in (work_dir, *work_dir.rglob("*")):
+                os.chown(yol, uid, uid)
+
         # `-s -E`: foydalanuvchi site-packages va muhit o'zgaruvchilari
         # e'tiborga olinmaydi. `-I` ISHLATILMAYDI, chunki u skript papkasini
         # ham sys.path'dan olib tashlaydi va yordamchi `docgen` moduli
@@ -358,7 +407,7 @@ async def run_in_sandbox(
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             env=_build_child_env(work_dir),
-            preexec_fn=_apply_limits if _HAS_RESOURCE else None,
+            preexec_fn=functools.partial(_apply_limits, uid=uid) if _HAS_RESOURCE else None,
         )
 
         try:
@@ -479,6 +528,50 @@ async def tarmoq_tekshir() -> str:
     return "faqat Python qo'riqchisi (seccomp o'rnatilmadi)"
 
 
+# Haqiqiy ish yukiga yaqin: fayl yozadi va kutubxonalarni import qiladi —
+# «uid tushdi, lekin pandas ochilmaydi» holati ham shu yerda ko'rinsin.
+_UID_SINOV = (
+    "import os, importlib\n"
+    "open('output/ok.txt', 'w').write('ok')\n"
+    "print('UID', os.getuid())\n"
+    f"for m in {list(SANDBOX_LIBRARIES)!r}:\n"
+    "    try:\n"
+    "        importlib.import_module(m)\n"
+    "    except Exception as e:\n"
+    "        print('XATO', m, type(e).__name__)\n"
+)
+
+
+async def foydalanuvchi_tekshir() -> str:
+    """Ishga tushishda: sandbox HAQIQATDA boshqa foydalanuvchi bo'lib ishlayaptimi.
+
+    Ishlamasa (uid almashtirish taqiqlangan, interpretator o'sha uid'ga
+    yopiq, kutubxona ochilmadi) — o'chiradi va eski xulqqa qaytadi: himoyasi
+    kamroq sandbox ishlamaydigan sandbox'dan yaxshi, lekin bu logda OCHIQ
+    aytiladi. Bir qatorli hukm qaytaradi."""
+    global _ALOHIDA_UID, _SECCOMP
+    if not _ROOT:
+        _ALOHIDA_UID = False
+        return "bot bilan bir xil (bot root emas — uid almashtirib bo'lmaydi)"
+    if not _ALOHIDA_UID:
+        return "bot bilan bir xil (o'chirilgan)"
+    # Sinov seccomp'SIZ o'tadi: filtr buzilgan bo'lsa aybni uid'ga ag'darib,
+    # ishlayotgan himoyani o'chirib qo'ymaslik uchun. Filtrni keyin
+    # `tarmoq_tekshir()` alohida, yakuniy uid rejimida sinaydi.
+    filtr, _SECCOMP = _SECCOMP, False
+    try:
+        r = await run_in_sandbox(_UID_SINOV)
+    finally:
+        _SECCOMP = filtr
+    satr = next((q for q in r.stdout.splitlines() if q.startswith("UID ")), "")
+    uid = satr[4:].strip()
+    if r.success and r.output_files and uid.isdigit() and uid != "0" and "XATO" not in r.stdout:
+        return f"alohida (uid {uid}: botni o'chira olmaydi, boshqa ish papkalarini ko'rmaydi)"
+    _ALOHIDA_UID = False
+    sabab = (r.traceback or r.stdout or "natija yo'q").strip().replace("\n", " ")[:160]
+    return f"ISHLAMADI va o'chirildi — bot bilan bir xil foydalanuvchi ({sabab})"
+
+
 def ota_muhitini_yop() -> bool:
     """BOT jarayonini «o'qib bo'lmaydigan» qiladi (Linux: PR_SET_DUMPABLE=0).
 
@@ -492,10 +585,8 @@ def ota_muhitini_yop() -> bool:
     yopiq qoladi). Ishga tushishda BIR MARTA chaqiriladi; natijani
     `sirlar_tekshir()` haqiqiy sandbox ichidan tekshiradi.
 
-    ponytail: bu faqat MUHITNI yopadi. Bola hali ham bot bilan bir xil
-    foydalanuvchi: kod fayllarini o'qiy oladi va botga signal yubora oladi.
-    To'liq yechim — sandbox'ni alohida foydalanuvchi (uid) bilan yuritish;
-    uni Linux'da sinab ko'rmasdan kiritib bo'lmaydi.
+    Bu ikkinchi qatlam: asosiysi — alohida uid (`_ALOHIDA_UID`). U ishlamay
+    qolgan (yoki bot root bo'lmagan) muhitda muhitni aynan shu bayroq yopadi.
     """
     if not _HAS_RESOURCE:
         return False

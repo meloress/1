@@ -107,8 +107,17 @@ async def main():
     # Bot muhiti (token, kalitlar) sandbox kodidan yopiladi — birinchi sandbox
     # ishga tushishidan OLDIN. Natijani haqiqiy sandbox ichidan tekshiramiz.
     sandbox.ota_muhitini_yop()
+    # Alohida foydalanuvchi — BIRINCHI: ishlamasa o'chadi, qolgan tekshiruvlar
+    # esa yakuniy rejimda o'tsin (aks holda tarmoq sinovi uid nosozligini
+    # «seccomp buzdi» deb o'qib, ishlayotgan filtrni o'chirib qo'yadi).
     try:
-        logger.info(f"🔒 [Sandbox] tarmoq: {await sandbox.tarmoq_tekshir()}")
+        hukm = await sandbox.foydalanuvchi_tekshir()
+        (logger.info if hukm.startswith("alohida") else logger.warning)(
+            f"🔒 [Sandbox] foydalanuvchi: {hukm}")
+    except Exception as e:
+        logger.warning(f"[Sandbox] foydalanuvchi tekshiruvi bajarilmadi: {e}")
+    try:
+        logger.info(f"🔒 [Sandbox] tarmoq:{await sandbox.tarmoq_tekshir()}")
     except Exception as e:
         logger.warning(f"[Sandbox] tarmoq tekshiruvi bajarilmadi: {e}")
     try:
