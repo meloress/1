@@ -310,8 +310,14 @@ _MANBA = {
           "aniq vaqtni viloyat markazi jadvalidan tekshirishni ayting"),
     "h": ("rasmiy sayt hozir javob bermadi — o'z hisobimiz (rasmiy jadvaldan ±1 "
           "daqiqa)"),
-    "a": ("astronomik hisob (Bomdod/Xufton 15,5°, Asr Hanafiy); mahalliy masjid "
-          "jadvali bir necha daqiqa farq qilishi mumkin"),
+    # ⚠️ Farq HALOL aytiladi (2026-12-17). Ilgari «bir necha daqiqa» deyilardi,
+    # o'lchovda esa Makka/Istanbul/Dubayda Asr 40-50, Bomdod 13-14 daqiqa
+    # KECH chiqdi: odam saharlikni mahalliy vaqtdan keyin tugatardi. Hisob
+    # usulining o'zi o'zgartirilmagan — bu diniy qaror, kod emas.
+    "a": ("astronomik hisob, O'ZBEKISTON usulida (Bomdod/Xufton 15,5°, Asr Hanafiy). "
+          "Bu joyning mahalliy jadvali boshqa usulda bo'lishi mumkin: Asr bir "
+          "soatgacha, Bomdod 10-15 daqiqa farq qiladi. Buni AYTING: saharlik "
+          "(og'iz yopish) va namoz uchun mahalliy masjid jadvaliga amal qilsin"),
 }
 
 

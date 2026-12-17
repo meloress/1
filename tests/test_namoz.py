@@ -336,6 +336,17 @@ check(20, "namoz kartasi rad etilsa — 6 vaqt matn bilan qaytadi",
 
 namoz.aiohttp.ClientSession = asl_sessiya
 
+# ── Chet el: farq HALOL aytiladi ──────────────────────────────────
+# Hisob O'zbekiston usulida (15,5° va Hanafiy Asr). Makka, Istanbul, Dubayda
+# mahalliy jadval boshqa usulda: Asr 40-50, Bomdod 13-14 daqiqa farq qiladi
+# (2026-12-16 o'lchovi). Izoh esa «bir necha daqiqa» derdi — umrachi yoki
+# chet elda ro'za tutgan odam saharlikni mahalliy vaqtdan KEYIN tugatardi.
+chet = namoz.matn({"j": "Makka", "d": "16.12.2026", "e": "05:43", "m": "a",
+                   "v": ["05:43", "06:57", "12:17", "16:06", "17:42", "18:57"]})
+check("chet", "chet elda: Asr farqi bir soatgacha ekani va saharlik uchun mahalliy jadval aytiladi",
+      "bir necha daqiqa" not in chet and "bir soat" in chet
+      and "saharlik" in chet.lower() and "mahalliy" in chet.lower())
+
 # ─────────────────────────────────────────────────────────────
 print("─" * 55)
 if failures:
