@@ -1080,3 +1080,17 @@ The session is stored in `bot_settings.navbat_ulanish` with Fernet encryption. T
 `sha256("navbatchi:" + BOT_TOKEN)`, so a leaked database alone does not give the account
 away. Rotating `BOT_TOKEN` makes the old session unreadable, and the fix is to run
 `/navbat_ulash` again.
+
+### The waiting buffer is not garbage (2026-12-17)
+
+The customer's message lives only in `text_merge_buffers[(chat, -owner)]` until the wait
+ends. `core.memory.cleanup_expired()` dropped every buffer older than 600 s and cancelled
+its timer — and «Kutish vaqti» may be 300 or 600 s. With the 10-minute setting a waiting
+message was lost at the next 5-minute tick: no reply, nothing in history, the owner not
+told. Buffers with a negative thread key are now skipped (`tests/test_biznes_bufer.py`).
+
+Found in the same audit and **not** fixed (each changes behaviour the owner should decide):
+the owner's `.javob` or a reply with «Men yozganda jim: yo'q» does not cancel the pending
+auto-reply (two answers); Telegram's own greeting/away message (`is_from_offline`) counts
+as «the owner wrote» and pauses the chat; two `biznes_xabar` proposals in one turn keep
+only the last; `BiznesStates.tahrir`/`bilim` have no timeout. See `AUDIT_HISOBOT.md`.

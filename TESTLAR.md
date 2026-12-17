@@ -420,3 +420,34 @@ here works by finding a declaration and slicing to the next one. And it treats o
 it read the keys of a multi-line dict literal, and f-strings inside multi-line calls, as
 docstrings and delete them. A docstring is replaced by `0`, not by nothing, so a class
 whose whole body is a docstring still parses.
+
+## 2026-12-17 audit
+
+- `test_sandbox_sir.py` — sandbox code cannot get the bot's secrets: a symlink in `output/`
+  is not read (check 1), the seccomp table is run through a small BPF emulator (2-4: a
+  foreign architecture and every non-`AF_UNIX` socket are refused), and `main.py` closes the
+  bot's environment before the first sandbox run (6). The Linux half cannot run here.
+- `test_pro_chegara.py` — `/pro` in a group only links to the DM; maintenance closes the
+  selling buttons but not a started card payment (3-4); check 7 pins
+  `drop_pending_updates` away from `True`.
+- `test_pro_grant.py` 7 — the three money paths create the `users` row before the UPDATE.
+- `test_javob_uzildi.py` — a stream ending in `response.incomplete` delivers the text
+  instead of raising; check 4 replays /research (5 searches + door + 2 sandbox rounds) and
+  expects `rounds_left == [2, 1]`.
+- `test_url_read.py` 20-22 — a redirect to an internal address is not followed (no request
+  is even sent), an ordinary redirect still works, a loop stops.
+- `test_hujjat_rasm.py` / `test_qoshimcha_fayl.py` — a picture sent as a file reaches the
+  model as an image; a document remembered before a photo is still in the sandbox (check 5
+  runs the real sandbox).
+- `test_ovoz_yuborish.py` — a failed voice-note send is not a failed request (no error
+  card, no refund).
+- `test_reminders.py` 25-28 — monthly drift with a UTC `run_at`, blocked users skipped, a
+  slow model does not hold a reminder, a timeout is not resent.
+- `test_biznes_bufer.py` — the Business waiting buffer survives `cleanup_expired()`.
+- `test_bolish_mayda.py` — the split point order and the 30 000-`[` timing (check 4).
+- `test_code_blocks.py` 11-15, `test_rich_markdown.py` 24a, `test_voice_fallback.py` 18,
+  `test_vidjet.py` 49a, `test_obhavo_matn.py`, `test_streaming.py` 13-14,
+  `test_guest_reply.py` 14o, `test_panel_raqamlar.py` 6 and 13, `test_panel_mayda.py` — one
+  check per small fix; each names the live symptom in its comment.
+- `test_brend_kartalar.py` had a hard-coded `premium_until` of 2026-12-11 and started
+  failing by itself on that date; it is relative now. The code was right.

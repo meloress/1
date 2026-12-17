@@ -311,3 +311,24 @@ is in Postgres, so a deploy does not lose it. The SQL was run on pgserver; the t
 
 `maintenance_vaqt` holds the start of the current maintenance. Business keys "tell this
 customer once" on it (`BIZNES.md`).
+
+### 2026-12-17 audit: five money and panel rules
+
+- **A grant creates the `users` row first.** `_EXTEND_PLAN_SQL` is an `UPDATE`: with no row
+  it touches nothing and raises nothing, so the payment was recorded, «Pro faollashdi» was
+  sent, and the daily Stars reconciliation saw nothing wrong (the payment *is* in the
+  table). `_USER_BOR_SQL` runs before it in `grant_paid_pro`, `karta_tasdiqla` and
+  `redeem_promo` (`test_pro_grant.py` 7). `/pro` in a group now only links to the DM.
+- **Updates queued during downtime are kept** (`main.py`, `drop_pending_updates=False`) —
+  see `CLAUDE.md` «Handler registration order», item 0.
+- **Maintenance also closes the selling buttons.** The gate catches messages only;
+  `pro:` callbacks walked past it (`/profile` → «Pro tarifga o'tish»). `_SOTUV_AMALLARI`
+  in `handle_pro_callback`; a started card payment, the admin's approve and «turn the
+  subscription off» stay open (`test_pro_chegara.py`).
+- **A promo code with an expiry date could not be created** since `87567f2`: the days
+  variable was reused for the parsed date and a `datetime` went into `days INT` (500 in the
+  panel). The fakes do not know types (`test_panel_raqamlar.py` 6).
+- **«Kvotani tiklash» resets every daily counter**, built from `DAILY_COUNTERS` — it used to
+  zero only the points while the panel promised «the full limit again»
+  (`test_panel_raqamlar.py` 13). `get_user_by_identifier()` matches usernames
+  case-insensitively and prefers the most recently active row.

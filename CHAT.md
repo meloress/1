@@ -16,10 +16,16 @@ Nearly all of it is fixed overhead, not user text. Measured with `tiktoken` (`o2
 
 | | free | Pro |
 |---|---|---|
-| `instructions` (prompt + concise + image note) | 5 707 | 5 707 |
-| tool schemas (all doors closed) | 2 594 | 2 967 |
-| capability manifest | 505 | 455 |
-| **fixed total per round** | **8 806** | **9 129** |
+| `instructions` (prompt + concise + image note) | 5 891 | 5 891 |
+| tool schemas (all doors closed) | 2 593 | 2 966 |
+| capability manifest | 509 | 459 |
+| **fixed total per round** | **8 993** | **9 316** |
+
+(Re-measured 2026-12-17 by capturing the real request: +187 on both plans since the
+last table, all prompt text — +151 the owner rules in IDENTITY (`6c5b2ba`), +31 the
+quiz/flashcard wording while widgets are off (`f327737`). The 2026-12-17 audit fixes
+changed no prompt or schema: 8 993 / 9 316 before and after. Also paid on every DM round
+but not in this table: the time message (120) and the memory block (125-192).)
 
 (+44 on 2026-11-05: the prompt now names the bot Vexon AI. +102 on 2026-11-10: the
 `[test]` quiz rule — the first draft was +202 and was trimmed. +135 the same day: the
@@ -84,6 +90,17 @@ Drafts are private-chat-only (API limit); `sendRichMessage` is not. `process_str
 
 ### The tool loop (`services/ai.py`)
 
+⛔️ **The final response comes from the terminal event, not `get_final_response()`
+(2026-12-17).** The SDK (openai 2.44) returns it only after `response.completed`; a stream
+ending in `response.incomplete` (the 16 000-token output cap, reasoning included) raised
+`RuntimeError` there — the user watched the whole answer stream in and then saw it replaced
+by «❌ Xatolik», and Retry hit the same cap. The loop now reads `event.response` from
+`response.completed` / `response.incomplete`; an incomplete answer with text is delivered,
+one with a half-written tool call and no text raises (Retry button, points back) instead of
+opening a round with a broken call. `rounds_left` for the file tool is the smaller of the
+file and the total budget, so the «last attempt» warning also fires when `MAX_TOTAL_ROUNDS`
+ends first (/research: 5 searches + door). `test_javob_uzildi.py`.
+
 `get_openai_reply()` streams from the Responses API and runs a tool loop with **per-tool round budgets** (`MAX_SEARCH_ROUNDS`, `MAX_FILE_ROUNDS`, `MAX_IMAGE_ROUNDS`, `MAX_MEMORY_ROUNDS`, `MAX_REMINDER_ROUNDS`, `MAX_NEARBY_ROUNDS`, plus `MAX_TOTAL_ROUNDS`). When a budget is spent the tool is dropped from `active_tools`, forcing the model to answer.
 
 Tools: `internet_search`, `run_python_sandbox`, `generate_image`, `edit_image`, `update_memory`, `manage_reminder`, `find_nearby`. Three of them are reached through a cheap door (`start_file_task`, `open_memory`, `open_reminder`) — see below.
@@ -128,6 +145,15 @@ Photos (DM and guest) go through `get_openai_reply(input_image=)` — the old si
 While a file is being built the screen shows **only the status animation** — nothing the model wrote before the tool call reaches the user. Sending that preamble as an interim message was tried and reverted: it left a half-drawn draft bubble next to the real one, and the abandoned draft killed the spinner for the whole 1-2 minute wait. If you try it again, the draft must be overwritten or closed before a real message is sent, not simply replaced with a new `draft_id`.
 
 ### A pasted link is read, not searched
+
+⛔️ **Every redirect hop is re-checked (2026-12-17).** `_is_public_url()` only looked at the
+URL as given, while aiohttp followed `30x` by itself: a public page answering
+`Location: http://10.0.0.5/…` got the internal page read and summarised into the chat —
+the whole guard was one redirect deep. Model-written and user-pasted URLs now go through
+`_ochiq_get()` (`allow_redirects=False`, at most 5 hops, each `Location` through
+`_is_public_url()`); `fetch_page_content` and `_rasm_bayt` use it. Not closed: DNS
+rebinding between the check and the connect (needs a resolver pinned to the checked IP).
+`test_url_read.py` 20-22.
 
 `internet_search` takes an optional `url`. When the user pastes a link, the model copies it
 there and `_run_url_task()` fetches that page directly — the web search does not run at all.
@@ -191,6 +217,20 @@ from Railway's IP show up right after a deploy.
 
 ### Photos: two separate pipelines that must not be confused
 
+⚠️ **A picture sent *as a file* is shown to the model too (2026-12-17).** Live: an iPhone
+screenshot sent as a document (`IMG_1751.PNG`) went down the document path, which told the
+model «just answer what is in the picture» while giving it no picture; two sandbox rounds
+later the user re-sent it as a photo. `handle_document` now converts an image document with
+`_to_jpeg` and passes it as `input_image` (the raw bytes still go to the sandbox); a file
+Pillow cannot open stays on the old path. `test_hujjat_rasm.py`.
+
+⚠️ **A photo sent after a document keeps the document (2026-12-17).** Live: a .docx, then a
+photo «add this to the document» — the photo replaced the remembered file and the sandbox
+has one input slot, so the model looked for `input.docx`, found only `input.jpg` and asked
+for the file again. `messages.qoshimcha_fayl()` hands the remembered non-image file (the
+user's or one the bot produced) to the photo request as an extra sandbox file with a
+one-line note; `get_gpt_reply(qoshimcha_fayllar=)`. `test_qoshimcha_fayl.py`.
+
 A photo in a **chat reply** and a photo **inside a document** share nothing but the search call, and mixing them up is the failure mode users actually hit.
 
 - **In chat**: `internet_search(want_images=true)` searches, validates each URL is live, and stores the hits in `images_out`. `images_only=true` is the same path with the web search skipped entirely — it exists because a picture used to be possible only when the model happened to search, so any answer written from the model's own knowledge arrived with no image at all. It still spends a `search_rounds` slot (otherwise the model can ask for pictures forever), it implies `want_images` in code because the model forgets one of the two, and it never injects `_SYNTHESIS_SYSTEM` — that prompt demands a sources list, and an images-only call has no sources. The URL is deliberately **never shown to the model** — it costs 30-60 tokens each and the model rewrites them into dead links. The model only sees `[rasm:1]` / `[rasmlar]` tokens (~25 tokens total); `embed_images()` swaps them for real media blocks just before sending — one image as a bare block, 2 to `SEARCH_IMAGE_COLLAGE_MAX` (4) as a `<tg-collage>` (all on one screen), 5 to `SEARCH_IMAGE_MAX` (10) as a `<tg-slideshow>` — how many are fetched comes from the model's `image_count`, so "10 ta rasm topib ber" works and the slideshow branch is finally reachable. A collage carries a single caption, so its inner blocks are built without one and every source goes into one `<figcaption>`: the photo is someone else's and the credit is not optional, and `strip_image_tokens()` scrubs them from every fallback path and from the streaming draft. Telegram fetches the URL itself — nothing is downloaded.
@@ -240,6 +280,16 @@ Image search runs with `safesearch="on"` (`SEARCH_IMAGE_SAFESEARCH`); the librar
 
 ### A failed send is not the same as a rejected send
 
+⚠️ **The background senders follow this rule too (2026-12-17).** Reminders, scheduled tasks,
+«Sog'indik» and the digest retried on any `None` — a timeout included — so a task result
+whose pictures Telegram was still fetching went out again without pictures, and then a
+third time as a model-written reminder. `helpers._rich_yetdi()` treats `OUTCOME_UNKNOWN` as
+delivered; the digest does the same inline. `test_reminders.py` 28.
+
+⚠️ **The last «plain» rung must say `parse_mode=None`.** The bot default is HTML, so
+`message.answer(text)` is *not* plain: a reply with a bare `<` failed Markdown, then failed
+HTML, and vanished. `_answer_plain` / `_edit_message_fallback`, `test_streaming.py` 13-14.
+
 `_telegram_api_request` reports *why* a call failed through an `outcome` out-param: `OUTCOME_REJECTED` (Telegram answered `ok:false`) versus `OUTCOME_UNKNOWN` (timeout, connection reset). The rich-message fallback ladder retries in a plainer form **only** on REJECTED. On UNKNOWN it gives up silently, because the message may well have arrived.
 
 This exists because the shared aiohttp session caps every call at 10s — right for the 0.6s draft pings it was tuned for, wrong for a rich message carrying image URLs, since Telegram fetches each image from the source site before it creates the message. The client timed out, the ladder concluded "rejected", re-sent without images, and Telegram delivered both: users saw the same answer twice, once with photos and once without. Media sends now get `RICH_MEDIA_TIMEOUT` instead.
@@ -248,6 +298,12 @@ A 429 is neither: the message was refused *for now*. `core.loader.FloodKutish`, 
 
 ### Splitting a long answer must not cut a construct in half
 
+The cut point is chosen **in order** — blank line, then newline, then space — not as the
+last whitespace of any kind (`max()` did that and cut mid-sentence with a paragraph break
+available). `_MD_LINK_RE` bounds the label (`{0,300}`): unbounded, one line of unclosed
+`[` ran quadratically — 10 s at 30 000 characters, inside the event loop, i.e. the bot
+frozen for everyone. `test_bolish_mayda.py`.
+
 `_split_for_telegram()` breaks answers at a limit that depends on the send path — `MAX_RICH_CHARS` (30000, rich messages cap at 32768) or `MAX_PLAIN_CHARS` (4000, `sendMessage` caps at 4096) — and the cut point lands wherever the last newline or space happens to be. Three constructs cannot survive that cut and are handled explicitly: an open code fence is closed and reopened with its language on the next part, and `_safe_cut()` moves the boundary *before* a markdown link and *before* a footnote pair. Splitting `[OLX Uzbekistan](https://…)` in the middle leaves both halves as literal text — that is how a sources list once reached a user as `• [OLX` followed by `Uzbekistan](https://…)`. A footnote is the same shape with its halves far apart — `[^1]` sits in the text, `[^1]: …` at the very end — so `_safe_cut()` takes the whole remaining text, not `rest[:limit]`, or the definition beyond the limit would be invisible to it. Anything else added to answers with paired syntax needs the same treatment. `==marked==`, `<sub>`/`<sup>` and `- [ ]` need no code at all: Telegram renders them and `build_rich_markdown()` passes them through untouched — they are prompt rules only.
 
 A collapsible section is the one construct the model does not write itself: it writes `[batafsil: Title] … [/batafsil]` and `build_rich_markdown()` turns the pair into `<details>`, inside `_protect_spans()` so a marker in a code block stays text. Same reason as `[rasm:N]` — a malformed marker is dropped, malformed HTML gets the whole message rejected. An unpaired marker is therefore discarded, and a nested one is flattened. A pull quote works the same way: `[iqtibos: the words | who said them]` becomes `<aside>…<cite>…</cite></aside>`, the author half optional. Markdown is not parsed inside `<aside>` (only `<details>`, `<tg-collage>` and `<tg-slideshow>` parse it), so both halves are html-escaped there — unlike a `<details>` body, which stays markdown. The draft and the plain fallback are not rich, so `strip_rich_tokens()` renders both markers as plain text there (bold heading, «quoted» line); it sits beside `strip_image_tokens()` at the same two call sites.
@@ -255,6 +311,13 @@ A collapsible section is the one construct the model does not write itself: it w
 A part cut to the rich size cannot be handed to the plain fallback as-is: when a rich message is rejected, the part is re-split with `MAX_PLAIN_CHARS` before `_answer_plain()`. Skipping that loses the whole answer — worse than the small limit it replaced. `push_update()` likewise trims the draft (rich) and the plain waiting message to different limits, since the draft can degrade to the latter mid-stream.
 
 ### A code fence in the `markdown` field breaks Telegram Web
+
+⚠️ **A fence may be indented (2026-12-17).** The model puts code under a numbered step with
+three spaces. The four fence regexes required the closing ``` at column 0, so an indented
+block never closed and paired with the *opening* fence of the next block: the step text
+landed in `<pre>`, the real code became plain text, and with 30+ lines in between the
+answer body left the chat as `kod_1.sh`. They now allow `[ \t]*` before the closing fence,
+trailing spaces after the language and `c#`. `test_code_blocks.py` 11-15.
 
 Telegram turns ` ``` ` in a rich message's `markdown` field into the new **copyable code block** content type, which Web-K reports as `messageMediaUnsupported` — the reader sees "This message is not supported on Telegram Web" *instead of the whole answer*. Mobile and desktop render it fine, so this only shows up on the web client. `code_fences_to_html()` (`services/ai.py`) rewrites every fence to `<pre><code class="language-…">`, which is plain text plus `MessageEntityPre` and renders everywhere. It is called from `_protect_spans()` (so the later table/date/emoji passes never see the code), from the streaming draft, and from the two guest rich payloads — but **not** on the plain `text` fallback, which goes out with `parse_mode="Markdown"` and needs the fence intact.
 
@@ -421,6 +484,17 @@ Whatever the model writes into a tool call reaches the database. Validation live
 - Every `UPDATE`/`DELETE` driven by a model-supplied index carries `AND user_id = $N`; the index is bounds-checked against the list actually shown to the model *before* touching the DB (note `isinstance(idx, bool)` — `True` is an `int` in Python).
 
 ### A reminder can do the work, not just announce it
+
+Four rules from the 2026-12-17 audit (`test_reminders.py` 25-28):
+- Month arithmetic runs on the **Tashkent** calendar: asyncpg returns `run_at` in UTC, and
+  «the 1st at 03:00» is the previous month's last day there — it drifted to the 29th.
+  ⚠️ Still open: «the 31st» is clamped permanently after the first short month (the
+  original day is not stored).
+- `due_scheduled_tasks()` skips users who blocked the bot or are banned; before, every day
+  cost a model call for a message nobody could receive. The row stays for their return.
+- The reminder text has `ESLATMA_MATN_KUTISH` (25 s) and the plain reminder is spawned like
+  the other two kinds: one slow model call no longer delays everyone behind it.
+- A timeout is not a rejection (see «A failed send…»).
 
 `manage_reminder(task=true)` (2026-09-29) stores `scheduled_tasks.vazifa = TRUE`; at fire
 time `helpers._vazifani_bajar()` runs the text through the **full loop** (search, internet
@@ -1238,6 +1312,10 @@ test before shipping — a wrong attribute gets the whole message rejected.
 
 ### `$` means two things, and the bot talks about prices
 
+A `$` touching a digit on the outside is a price: `(?<![\\\d])\$…\$(?![\$\d])`. Without it
+two prices on one line (`$5-$10`, `100$/200$`, `($5) va ($7)`) turned the text between them
+into italic maths and ate both signs. `test_rich_markdown.py` 24a.
+
 The prompt makes LaTeX mandatory and allows **only** `$…$` and `$$…$$` as delimiters, so
 the math pass cannot simply stop honouring `$`. But this bot quotes prices constantly, and
 a live answer (a CS2 agent price table, 2026-09-13) arrived with raw `</td></tr><tr><td>`
@@ -1358,6 +1436,15 @@ anything a user would see as an error — the voice note just never arrives.
 
 ### A URL must never be spoken
 
+Neither are the internal markers: `[rasm:N]`, `[rasmlar]`, `[xarita:…]` and `[tugma: …]` are
+removed in `clean_text_for_speech()` (a quote keeps its text). They used to be read aloud on
+every voice answer with a map — «eng yaqin dorixona». `test_voice_fallback.py` 18.
+
+⚠️ **Sending the voice note can fail after the answer is delivered** (a Premium user who
+forbids voice messages, an upload timeout). That is not a request failure: no error card,
+no refund, just «🔇 … matnli javobni o'qing». The transcript echo is cut to fit one message
+and is allowed to fail. `test_ovoz_yuborish.py`.
+
 `clean_text_for_speech()` is the single gate every voice reply passes — free (edge-tts /
 Gemini) and Pro (OpenAI TTS) both call it, so the fix for anything audible belongs there
 and never in a caller. It used to strip only `*_#>` via `_MD_MARKERS_RE`, which leaves
@@ -1413,6 +1500,21 @@ empty it does nothing at all, so a deployment without a domain behaves exactly a
 - `XTR` invoice amounts are the star count directly, **not** multiplied by 100. `tests/test_pro_payload.py` locks this.
 
 ### Sandbox
+
+⛔️ **Three ways out were closed on 2026-12-17** (`tests/test_sandbox_sir.py`):
+- `_collect_output_files()` skips symlinks and anything resolving outside `output/`. The
+  *bot* reads those files, with the bot's rights — a link to `/proc/self/environ` would
+  have been sent to the chat as an «output file», scrubbed child env or not.
+- `ota_muhitini_yop()` (`prctl(PR_SET_DUMPABLE, 0)`, called once in `main.py`) — the child
+  runs as the bot's uid, and the kernel lets the same uid read `/proc/<bot>/environ`.
+  `sirlar_tekshir()` probes it from inside a real sandbox run at startup (log line
+  `🔒 [Sandbox] sirlar: …`) and the post-deploy self-check fails on «OCHIQ».
+  ⚠️ Linux-only, so **never run locally** — read that log line after the first deploy.
+  Still open: the child shares the uid (can read `/app`, signal the bot, see other runs'
+  temp dirs); a per-run uid needs testing on Railway.
+- seccomp: a foreign architecture is rejected (it used to be *allowed*, so a 32-bit syscall
+  path skipped the filter), and `socket()` is an allow-list of `AF_UNIX` instead of a
+  deny-list of INET/INET6 (`AF_PACKET` was open).
 
 `services/sandbox.py` runs model-written Python with a scrubbed environment (no `BOT_TOKEN`, `OPENAI_API_KEY`, `DATABASE_URL`), a fresh temp cwd, a 60s timeout and RLIMITs on Linux. **Network is closed (2026-09-29)** — the same Railway project runs Postgres, `Web-panel` and other bots on the internal network, so model-written code could reach them. Two layers: a **seccomp** filter in `preexec_fn` (kernel rejects `socket(AF_INET/AF_INET6)` and `io_uring_setup`, inherited by subprocesses and ctypes — a network namespace was tried first and **Railway refuses `unshare`**), and `_qoriqchi.py`, which patches `socket`/DNS for a readable error and then `runpy`s `script.py` (line numbers unchanged). The second layer alone is bypassable via `_socket`/subprocess; the startup log line `🔒 [Sandbox] tarmoq: …` says which layers are live — read it after a deploy. `tarmoq_tekshir()` turns layer 1 off if it breaks file writes. Tracebacks keep the **tail** (`[-3000:]`): the head-cut used to drop the actual error line. `tests/test_sandbox_tarmoq.py`.
 

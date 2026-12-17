@@ -174,6 +174,8 @@ the GraphQL queries for older logs and for **which commit is live**, and why `ra
 
 `main.py` registers handlers in a deliberate order and each position is justified in a comment. The critical ones:
 
+0. ⛔️ `DeleteWebhook(drop_pending_updates=False)` — never `True`: it threw away every
+   update queued while the bot was down, `successful_payment` included (2026-12-17).
 1. `successful_payment` / `pre_checkout_query` go on `dp.message` **directly**, before any router. `handlers/messages.py` has a `GeneratingState.generating` spam-guard with no content filter; if a payment lands while a reply is streaming, that guard would swallow it — money taken, Pro not granted. They also sit **before `register_admin_handlers()`**: the admin module's report state (`ReportStates`, open to ordinary users) has no content filter either (`test_admin_registry.py` check 6).
 2. FSM states (gift, promo, digest, broadcast) come before the AI handlers so a user's answer to "kimga sovg'a qilay?" is not sent to GPT as a question.
 3. `maintenance_gate` sits before the AI handlers but after `/start` and `/profile`; `/pro`, `/promo`, `/gift` sit *after* it — selling a subscription for a disabled bot is a refund source.
@@ -199,8 +201,8 @@ touching its code — the one-liner tells you *that* something breaks silently, 
 
 **`CHAT.md`** — the chat pipeline, one line per section:
 
-- **Token budget** — the free grant counts tokens, cached ones too; ~8 806 (free) / 9 129
-  (Pro) fixed tokens per round. Re-measure with `tiktoken` after any schema/manifest/prompt
+- **Token budget** — the free grant counts tokens, cached ones too; ~8 993 (free) / 9 316
+  (Pro) fixed tokens per round (2026-12-17). Re-measure with `tiktoken` after any schema/manifest/prompt
   edit. `prompt_cache_key` is per **plan**, never per user; `PROMPT_CACHE_RETENTION` is off on purpose.
 - **Stop button** — `@dp.stopped_message_generation()` observer; in aiogram 3.31
   `disabled`/`force_reply` are real fields, read both them and `model_extra`; keep
@@ -211,7 +213,8 @@ touching its code — the one-liner tells you *that* something breaks silently, 
   budget that drops a tool must **say so** in the tool output — silence explodes the context.
   A 429 arrives mid-stream. Pro gating is by omission from the schema.
 - **Pasted link** — a model-written URL is untrusted: `_is_public_url()` rejects by the
-  **resolved IP** (internal Railway services are reachable).
+  **resolved IP** (internal Railway services are reachable), on **every redirect hop**
+  (`_ochiq_get()`).
 - **Web search** — ddgs gets `QIDIRUV_BACKEND` (Yandex/Yahoo; there is no Bing for ddgs
   text), never bare `auto`. Brave, Mojeek and DuckDuckGo are blocked from Railway's IP.
   Queries run in parallel. An empty result is retried once without `site:`; Wikipedia is
@@ -293,7 +296,9 @@ touching its code — the one-liner tells you *that* something breaks silently, 
 - **Inline button styles** — only `primary` / `success` / `danger`; anything else rejects
   the message. The `/` menu is decoration — the real check stays in the handler.
 - **Sandbox** — network closed (seccomp + `_qoriqchi.py`); `RLIMIT_DATA`, never `RLIMIT_AS`;
-  `OPENBLAS_NUM_THREADS=1`; `deck` is mandatory for PPTX.
+  `OPENBLAS_NUM_THREADS=1`; `deck` is mandatory for PPTX. ⛔️ Output files are read by the
+  **bot**: symlinks are skipped, the bot process is non-dumpable, and the startup log line
+  `🔒 [Sandbox] sirlar:` must say «yopiq» after a deploy.
 
 **`ADMIN.md`** — admin handlers and the database:
 

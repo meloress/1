@@ -80,6 +80,10 @@ same message also says how many cut-off replies got a «Qayta so'rash».
 `railway status` right after a push can still report the *previous* deployment's
 `SUCCESS`, which reads as "deployed" when the build has not started.
 
+- After the first deploy that contains the 2026-12-17 sandbox fixes, read two startup log
+  lines: `🔒 [Sandbox] tarmoq: yopiq (seccomp + Python qo'riqchisi)` (the stricter filter
+  did not break file writes) and `🔒 [Sandbox] sirlar: yopiq …`. «OCHIQ» there also turns
+  the post-deploy message into ❌ Sandbox. Neither can be checked on Windows.
 - One `TelegramConflictError` right after a deploy is normal: the old container keeps
   polling for a few seconds while the new one starts. Only a repeating one is a problem.
 - A build stuck in BUILDING / DEPLOYING for 15+ minutes is usually Railway itself — check
