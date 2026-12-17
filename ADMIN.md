@@ -332,3 +332,21 @@ customer once" on it (`BIZNES.md`).
   zero only the points while the panel promised «the full limit again»
   (`test_panel_raqamlar.py` 13). `get_user_by_identifier()` matches usernames
   case-insensitively and prefers the most recently active row.
+
+Second pass, same day:
+
+- **A scheduled broadcast has `done_at`.** `sent_at` is still written before the send (the
+  duplicate guard), but recipients are loaded **before** it, so a database blip no longer
+  turns into «sent to 0». `sent_at` without `done_at`, older than this process, is a
+  broadcast a deploy cut in half: the admin is told once, ten minutes after startup
+  (`UZILGAN_KUTISH` — the old container may still be finishing). It is **not** resent: who
+  got it is not stored. The column's first migration back-fills old rows.
+- **The second parallel subscription**: `_obuna_charge_toxtat()`'s result is checked. If
+  Telegram refuses, the user is told to switch it off themselves and the superadmin is
+  alerted — the bot used to say «I turned it off» regardless.
+- **Stars reconciliation finds its start by binary search** (`_stars_boshi`). The list is
+  chronological and the 50-page cap used to count from offset 0, i.e. over the bot's
+  lifetime: past 5 000 transactions new payments were never read and the result was a
+  silent «0 missing». Hitting the cap now raises.
+- **The «picked recipients» broadcast writes `segment="pick"`.** Without it a stale «all»
+  from an earlier tap let «Keyinroq yuborish» schedule a 3-person message for everyone.

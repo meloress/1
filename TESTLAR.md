@@ -451,3 +451,58 @@ whose whole body is a docstring still parses.
   check per small fix; each names the live symptom in its comment.
 - `test_brend_kartalar.py` had a hard-coded `premium_until` of 2026-12-11 and started
   failing by itself on that date; it is relative now. The code was right.
+
+## 2026-12-17 audit, second pass (owner approved every open item)
+
+- `test_sandbox_uid.py` — the sandbox child runs under its own uid: each run gets a
+  different one, never 0 (check 1); the work dir is chowned to it and a failed chown stops
+  the run instead of silently running as root (3-4); `_apply_limits(uid)` drops groups, gid,
+  uid in that order and a failed `setuid` raises (6-7); `foydalanuvchi_tekshir()` switches
+  the feature off and says so when the probe fails or the child is still uid 0 (10-11).
+  Everything Linux-only is faked — the live verdict is the startup log line.
+- `test_reminders.py` 29-31 — «every 31st» comes back to the 31st after a short month
+  (`oy_kuni`); the column is written on create and used on advance. Check 16 now pins the
+  reminder text to `HISTORY_SUMMARY_MODEL` with a short instruction, no tools, no history.
+- `test_rejali_tarqatma.py` — a scheduled broadcast is not marked sent when the recipient
+  list cannot be loaded (1), is marked done after sending (2), and an interrupted one is
+  reported to the admin once (4-5).
+- `test_web_users.py` 9a — Telegram's «already refunded» finishes the database half; any
+  other rejection still leaves the database untouched (9).
+- `test_pro_obuna.py` 6 — a second parallel subscription that Telegram refuses to cancel is
+  not reported as cancelled, and the superadmin is alerted.
+- `test_stars_solishtir.py` 8-9 — a missing payment behind 6 400 old transactions is found
+  in under 30 requests. Check 3 no longer pins «starts at offset 0» — that *was* the bug.
+- `test_yangi_suhbat.py` 17-22 — after a restart the 24-hour wipe reads the last message
+  time from the database, once per chat, on Railway only (22: never locally).
+- `test_sanoq_qaytadi.py` — a daily counter charged for nothing comes back on Stop and on
+  error, exactly once (1); a file finished before the failing round is still sent (4);
+  check 7 counts the four handlers.
+- `test_retry.py` 8-15 — a stopped retry does not restart; a failed file send after the
+  text is not a new request; maintenance blocks the button; a document retry re-attaches
+  the file and stores the short history line; a post-deploy record is not mistaken for one.
+- `test_alifbo.py` 8-12 — quotes, code, bold and other Cyrillic languages are left alone.
+- `test_rich_markdown.py` 28-34 — a link in a table cell, a URL with balanced parentheses,
+  a date in code / in a button label / in a source title, an emoji in code and in a button,
+  `$a<b$`.
+- `test_capability_manifest.py` 0a-0c — a Pro user in a group is not told to buy Pro.
+- `test_namoz.py` «chet» — the abroad note states the real gap.
+- `test_hujjat_bomba.py` — an office file whose inner XML is over 50 MB is not opened in
+  the bot process (1-2); a document with a large picture still is (4).
+- `test_bir_marta.py` 9 — A → B → A on a toggle route runs all three.
+- `test_panel_mayda.py` 4-6 — the «picked recipients» broadcast records `segment=pick`;
+  a user report shows its text in the journal.
+- `test_biznes_egasi_javobi.py` — the owner answering (by hand or `.javob`) closes the
+  waiting buffer whatever `pauza_soat` is, and the question is in history before the answer;
+  `is_from_offline` is not «the owner wrote» (5); `buferlarni_saqla()` saves pending buffers
+  on shutdown and never raises (7-9).
+- `test_biznes_holat_muddati.py` — a text-waiting Business FSM state expires after 10
+  minutes: nothing is sent or saved. Check 9 counts `set_state` against
+  `boshlandi=time.time()` and the `holat_eskirdimi` calls in both files.
+- `test_biznes_topshiriq.py` 47-55 — several proposals in one model turn all run on one
+  «ha», each reported; a later turn replaces; an identical repeat is sent once; a second
+  Bilim change in a turn is refused. `test_biznes_avtomat.py` 34-35 — with a handoff card
+  open, the Knowledge fact is still sent alone. `test_instagram.py` 26b-26c — a rejected
+  send leaves no echo key. `test_biznes_media.py` 18-19 — Tashkent day, no `date.today()`.
+  `test_biznes_tozalash.py` 10 — an empty clean-up is not logged at INFO.
+- `eval_eslatma.py` — live, not a unit test: the mini model's reminder text (6/6 on
+  2026-12-17).

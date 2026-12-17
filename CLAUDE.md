@@ -19,6 +19,7 @@ railway run python tests/eval_chat.py [--takror N] [id...]       # asosiy chat s
 railway run python tests/eval_biznes.py [--takror N] [--qoralama] [id...]  # Business qarorlari
 railway run python tests/eval_tabiiy.py [--takror N] [id...]     # Business: «bot sezilyaptimi» + hakam
 railway run python tests/eval_bilim.py [--takror N]              # «Bilimga qo'shaymi?» fakt ajratish
+railway run python tests/eval_eslatma.py [--takror N]            # oddiy eslatma matni (kichik model)
 ```
 
 ```bash
@@ -242,11 +243,15 @@ touching its code — the one-liner tells you *that* something breaks silently, 
   run `test_prompt_rules.py` before and after any prompt edit; the `IMAGE_CAPABILITY_NOTE`
   overlap is deliberate.
 - **Quotas** — `daily_limit()` is the single read point; `unlimited=True` never for Pro; a new
-  counter is one `DAILY_COUNTERS` row + two columns.
+  counter is one `DAILY_COUNTERS` row + two columns. A daily counter charged for nothing is
+  returned on Stop and on error too (`_sanoqni_qaytar`), and a file finished before the
+  failing round is still sent.
 - **Model output is untrusted** — validation lives in `db/database.py`; every model-indexed
   write carries `AND user_id = $N`.
 - **Reminders / `/kunlik`** — a task reminder falls back to the plain one on any failure;
-  `/kunlik` is capped at 4 hours; digest topics are caught as a **reply**, not RAM FSM.
+  `/kunlik` is capped at 4 hours; digest topics are caught as a **reply**, not RAM FSM. A
+  plain reminder's text comes from the mini model (`ai.eslatma_matni`), never from
+  `get_gpt_reply`; a monthly one keeps its original day in `oy_kuni`.
 - **Memory** — `_compress_old()` deletes raw rows only **after** the summary is saved; the
   summary model is a mini one; `/new` deletes the summary too.
 - **Topics** — `_thread_key()` uses aiogram's own `is_topic_message`; a raw `bot.send_*`
@@ -298,7 +303,10 @@ touching its code — the one-liner tells you *that* something breaks silently, 
 - **Sandbox** — network closed (seccomp + `_qoriqchi.py`); `RLIMIT_DATA`, never `RLIMIT_AS`;
   `OPENBLAS_NUM_THREADS=1`; `deck` is mandatory for PPTX. ⛔️ Output files are read by the
   **bot**: symlinks are skipped, the bot process is non-dumpable, and the startup log line
-  `🔒 [Sandbox] sirlar:` must say «yopiq» after a deploy.
+  `🔒 [Sandbox] sirlar:` must say «yopiq» after a deploy. Each run has its own uid when the
+  bot is root (`🔒 [Sandbox] foydalanuvchi:` must start with «alohida»); a failed uid drop
+  raises, it never runs as root quietly. An office file whose inner XML is over 50 MB is not
+  opened in the bot process.
 
 **`ADMIN.md`** — admin handlers and the database:
 
@@ -417,7 +425,8 @@ silently, in one line each:
 
 - `web/api.py` contains no SQL — every number comes from `db/database.py` (`test_web_stats.py` 8).
 - A write that changes a cached setting refreshes the cache in the same request (`test_web_settings.py` 2, 8).
-- Refund: Telegram first, then the database (`test_web_users.py` 9).
+- Refund: Telegram first, then the database (`test_web_users.py` 9). The one exception:
+  Telegram's «already refunded» finishes the database half (9a).
 - Client IP is the **rightmost** `X-Forwarded-For` entry; `X-Frame-Options` must never be added.
 - No `<table>` in the panel; every list is `.rows > .row`. Run `node --check` after any JS edit.
 

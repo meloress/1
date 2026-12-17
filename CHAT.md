@@ -1510,8 +1510,15 @@ empty it does nothing at all, so a deployment without a domain behaves exactly a
   `sirlar_tekshir()` probes it from inside a real sandbox run at startup (log line
   `🔒 [Sandbox] sirlar: …`) and the post-deploy self-check fails on «OCHIQ».
   ⚠️ Linux-only, so **never run locally** — read that log line after the first deploy.
-  Still open: the child shares the uid (can read `/app`, signal the bot, see other runs'
-  temp dirs); a per-run uid needs testing on Railway.
+- **Per-run uid** (`_ALOHIDA_UID`, `tests/test_sandbox_uid.py`). With the bot's uid the child
+  could `kill` the bot, read other runs' `/tmp/filetask_*` and write outside its work dir.
+  When the bot is root (the Railway container), each run gets its own uid from
+  `_keyingi_uid()` (20000-59999), the work dir is chowned to it, and `_apply_limits(uid)`
+  drops groups → gid → uid before the seccomp filter. A failed drop **raises** — it must
+  never fall back to root quietly. `foydalanuvchi_tekshir()` runs first at startup (with
+  seccomp off, so a broken filter is not blamed on the uid) and switches the feature off if
+  the probe fails; the log line `🔒 [Sandbox] foydalanuvchi: …` must start with «alohida».
+  `/app` stays world-readable on purpose: the secrets are in the environment, not there.
 - seccomp: a foreign architecture is rejected (it used to be *allowed*, so a 32-bit syscall
   path skipped the filter), and `socket()` is an allow-list of `AF_UNIX` instead of a
   deny-list of INET/INET6 (`AF_PACKET` was open).
@@ -1557,3 +1564,52 @@ Now:
 The `deck.py` self-test check 6 replays the exact calls from the log.
 
 The tool description promises the model there is **no internet** inside the sandbox, and that promise is what makes generated code deterministic — a model asked to fetch a photo invents a URL, and invented URLs are dead. So photos for documents arrive the other way round: the model lists what it needs in `image_queries`, `_run_file_task` downloads and converts them **before** the run, and `run_in_sandbox(extra_files=...)` drops them in the work dir as `rasm1.jpg`, `rasm2.jpg` — positional, one per query, a missing one still burns its number so the rest don't shift. They are cached per user request, because the file loop reruns up to 4 times and a second download would hand the model *different* photos than the caption it already wrote. Everything is re-encoded to JPEG via Pillow: most DuckDuckGo image results are WEBP and python-pptx rejects WEBP.
+
+### 2026-12-17 audit, second pass
+
+One line per rule; each has a test named in `TESTLAR.md`.
+
+- **A reminder's text is written by the mini model** (`ai.eslatma_matni`,
+  `HISTORY_SUMMARY_MODEL`, a 170-token instruction). Through `get_gpt_reply` a plain reminder
+  cost ~6 190 input tokens at effort `high` for 400 characters. `eval_eslatma.py` 6/6.
+- **A monthly reminder keeps its original day** (`scheduled_tasks.oy_kuni`): the clamp to a
+  short month is computed from it each time, so the 31st does not become the 28th forever.
+- **The 24-hour wipe survives a restart.** `chat_last_interaction` is RAM; an absent key used
+  to mean «now», so on any day with a deploy nobody's old conversation was cleared.
+  `oxirgi_xabar_vaqti()` seeds it — on Railway only (`tiklanish.RAILWAYDA`), because the
+  local `.env` points at production.
+- **A daily counter charged for nothing is returned on Stop and on error**
+  (`_sanoqni_qaytar`, `refund_if_unused` is idempotent). `ai.py` only refunds on the normal
+  return; Stop closes the generator before that line.
+- **A file finished before the failing round is still sent** (`_xatoda_tayyorini_yubor`, all
+  four handlers): no error card, no points refund, no second charge on Retry.
+- **«Qayta so'rash»**: `process_stream_draft(toxtadi=[])` tells Stop from an empty answer, so
+  a stopped retry does not restart; a timeout does not auto-repeat; maintenance blocks it;
+  a document retry (`failed_requests[...]["tarix"]`) re-attaches the remembered file and
+  writes the short history line, or refuses when the file is gone.
+- **`_alifbo`** splits on `_ALIFBO_HIMOYA` (code, «quotes», **bold**) and converts only the
+  rest; it does nothing when the question names another language or the unprotected text
+  has a letter Uzbek Cyrillic lacks (`_BEGONA_KIRILL`).
+- **URL protection stops before `|` and an unbalanced `)`**, so `[text](url)` in a table
+  cell becomes a link and a table written without spaces is still a table.
+- **Dates and emoji skip code, button labels and maths** (`_SANA_TEGILMAS_RE`,
+  `_EMOJI_DEAD_ZONE_RE`); the sources tail is cut **before** those passes and re-attached
+  before `_collapse_sources`, so a dated title is not escaped into a literal tag and an
+  emoji heading is still recognised.
+- **The manifest takes `is_pro`**: in a group or guest mode a Pro user's missing
+  `generate_image` is «not available in this chat type», not «needs Pro».
+- **Prayer times abroad** are still computed the Uzbek way; `_MANBA["a"]` now states the
+  measured gap (Asr up to an hour) and sends the user to the local timetable for saharlik.
+- **An office file is a zip**: `_ofis_xml_hajmi()` sums the declared size of its XML parts
+  and anything over 50 MB is not opened in the bot process (`[BINARY]` → the sandbox, which
+  has a memory cap, handles it). Text extraction runs in the bot, not in the sandbox.
+
+Found and left alone, with the reason:
+- The DM time message and the `internet_search` description still name weather and currency
+  (and a 2025 example). The model picks `ob_havo` / `valyuta` anyway (`eval_chat` `kurs`,
+  `obhavo`, `bat` 6/6); rewording a schema needs the full eval, which costs more than the
+  stale sentence does.
+- The DM time message sits before history, so history is never a cache hit (the Business
+  path was moved; the DM path was not). Position changes weight — full eval first.
+- A draft is not closed when the stream raises mid-answer (a possible ghost bubble). Not
+  seen on a client.

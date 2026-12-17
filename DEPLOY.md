@@ -160,3 +160,10 @@ why the logo change meant redrawing everything — edit this file instead. Every
 `_LOGO_BELGI` emoji changed on 2026-10-25 so the startup `replaceStickerInSet` swaps all 16;
 change a type's emoji again whenever its animation changes, and pick emoji that need no
 U+FE0F.
+
+### Startup log lines to read after a sandbox change (2026-12-17)
+
+Three verdicts, none of which can be produced locally (Linux only):
+`🔒 [Sandbox] foydalanuvchi:` must start with «alohida» (a per-run uid; «ISHLAMADI va
+o'chirildi» means the old shared-uid mode is back), `🔒 [Sandbox] tarmoq:` must say
+«yopiq (seccomp + Python qo'riqchisi)», `🔒 [Sandbox] sirlar:` must say «yopiq».

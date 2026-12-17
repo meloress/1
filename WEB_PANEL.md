@@ -650,3 +650,15 @@ Third part (checks 13-15):
   (`test_web_xavfsizlik.py` 6c). ⚠️ The avatar letters used `font:600 12px/1 inherit`:
   `inherit` is invalid inside the shorthand, so browsers dropped the whole declaration and
   every avatar letter was a plain 15 px. They are three separate properties now.
+
+### 2026-12-17: refund's one exception, and A → B → A
+
+- **Refund is still Telegram first, then the database — with one exception.** If Telegram
+  answers «already refunded» while `refunded_at` is NULL, the money went back earlier and
+  the database write was lost; treating that as a rejection left the payment unrefundable
+  forever. That answer now falls through to `mark_payment_refunded` (owner's decision).
+  Every other `TelegramBadRequest` still returns 400 and touches nothing
+  (`test_web_users.py` 9 and 9a).
+- **`@bir_marta` drops the same route's other cached answers on success.** The key is
+  user + path + body, so ban → unban → ban inside 10 s replayed the first «banned» without
+  running it (`test_bir_marta.py` 9). An exact repeat is still swallowed.
