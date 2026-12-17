@@ -2236,6 +2236,41 @@ async def _answer_with_pro_button(message: Message, text: str, offer: bool,
     await pro_module.send_rich(message, text, kb, **ephemeral_params(message, query))
 
 
+async def _sanoqni_qaytar(quota_box: list) -> None:
+    """Yechilgan, lekin natija bermagan kunlik sanoqni (fayl / rasm) qaytaradi.
+
+    ⚠️ `ai.py` buni faqat ODATDAGI yakunda qiladi. «To'xtatish» bosilganda
+    generator o'sha qatorga yetmasdan yopiladi: Pro odam rasmni kutib turib
+    to'xtatsa, kuniga 3 ta rasmdan biri hech narsa olmasdan ketardi. Qayta
+    chaqirish xavfsiz — `refund_if_unused` bir marta ishlaydi."""
+    for q in quota_box or []:
+        try:
+            await q.refund_if_unused()
+        except Exception as e:
+            logger.warning(f"[Kvota] kunlik sanoq qaytarilmadi: {e}")
+
+
+async def _xatoda_tayyorini_yubor(message: Message, output_files: list,
+                                  quota_box: list, thread_id: int = 0) -> bool:
+    """Javob XATO bilan uzildi — har yo'lning `except` shoxi shuni chaqiradi.
+
+    Fayl sandbox'da allaqachon TAYYOR bo'lsa (yiqilgani — modelning undan
+    keyingi qisqa raundi) u yuboriladi va True qaytadi: chaqiruvchi
+    «Xatolik» chiqarmaydi, ballni qaytarmaydi. Ilgari tayyor fayl tashlab
+    yuborilar, kunlik sanoq esa sarflangan bo'lib qolardi — «Qayta so'rash»
+    yana yasab, yana sanardi. Fayl yo'q bo'lsa — False va sanoq qaytadi."""
+    await _sanoqni_qaytar(quota_box)
+    if not output_files:
+        return False
+    try:
+        await _send_output_files(message.chat.id, output_files, thread_id)
+        await _after_file_task(message, quota_box, True)
+    except Exception as e:
+        logger.warning(f"[Fayl] xatodan keyin tayyor fayl yuborilmadi: {e}")
+        return False
+    return True
+
+
 async def _after_file_task(message: Message, quota_box: list, produced_files: bool) -> None:
     """Fayl vazifasidan keyingi ish: faollikni yozish va limit xabari.
 
@@ -2252,6 +2287,7 @@ async def _after_file_task(message: Message, quota_box: list, produced_files: bo
     # boshlang'ich holatda qoladi (limit=0, used=0, plan='free'). O'shanda
     # pastdagi "oxirgi bepul faylingiz" shoxi yolg'on ishga tushib, PRO
     # foydalanuvchiga bepul tarif haqida xabar yozib yuborardi.
+    await _sanoqni_qaytar(quota_box)
     quota = next((q for q in (quota_box or []) if getattr(q, "charged", False)), None)
     if quota is None:
         return
@@ -2975,6 +3011,8 @@ async def _process_merged_text(chat_id: int, buf: dict, state: FSMContext):
     kalit = await _band(state, last_message, merged_text,
                         0 if quota.get("unlimited") else text_cost)
 
+    output_files: list = []
+    file_quota_box: list = []
     try:
         # ⚠️ YOUTUBE XULOSASI OLIB TASHLANDI (ataylab, tiklamang).
         # Bu yerda youtube.com havolasini ushlab, subtitrlarni yuklaydigan
@@ -3024,8 +3062,6 @@ async def _process_merged_text(chat_id: int, buf: dict, state: FSMContext):
                            "input_filename": pending["name"]}
             pending["ts"] = time.time()   # ketma-ket so'rovlar uchun oynani uzaytiramiz
 
-        output_files: list = []
-        file_quota_box: list = []
         images: list = []
         vidjetlar = _vidjet_royxati(last_message)
         stream_gen = get_gpt_reply(chat_id, prompt_text, user_id=user_id,
@@ -3064,18 +3100,20 @@ async def _process_merged_text(chat_id: int, buf: dict, state: FSMContext):
 
     except Exception as e:
         logger.error(f"[Text Error] {e}")
-        try:
-            await send_error_with_retry(
-                chat_id=chat_id, message_id=last_message.message_id,
-                user_id=user_id, prompt=merged_text,
-                reason=("⏳ Javob juda uzoq cho'zildi."
-                        if isinstance(e, TimeoutError) else None),
-                kind="timeout" if isinstance(e, TimeoutError) else "matn",
-                thread_id=thread_id,
-            )
-        except Exception:
-            pass
-        await _refund_quota(user_id, text_cost, quota)
+        if not await _xatoda_tayyorini_yubor(last_message, output_files,
+                                             file_quota_box, thread_id):
+            try:
+                await send_error_with_retry(
+                    chat_id=chat_id, message_id=last_message.message_id,
+                    user_id=user_id, prompt=merged_text,
+                    reason=("⏳ Javob juda uzoq cho'zildi."
+                            if isinstance(e, TimeoutError) else None),
+                    kind="timeout" if isinstance(e, TimeoutError) else "matn",
+                    thread_id=thread_id,
+                )
+            except Exception:
+                pass
+            await _refund_quota(user_id, text_cost, quota)
     finally:
         # ⚠️ TARTIB MUHIM: avval holat tozalanadi, keyin navbat ishga
         # tushadi. Aks holda navbatdagi xabar o'zi qo'ygan
@@ -3300,6 +3338,8 @@ async def handle_photo(message: Message, state: FSMContext):
     except Exception:
         pass
 
+    output_files: list = []
+    file_quota_box: list = []
     try:
         from io import BytesIO
         baytlar: list[bytes] = []
@@ -3334,8 +3374,6 @@ async def handle_photo(message: Message, state: FSMContext):
         # Ilgari bir raundli get_vision_reply edi — unda qidiruv yo'q va
         # model narxni taxmin qilardi. Rasm baytlari sandbox/edit_image
         # uchun ham uzatiladi (`input_file_bytes`), izoh shuni aytadi.
-        output_files: list = []
-        file_quota_box: list = []
         images: list = []
         prompt_text = (f"{pending_file_note('rasm.jpg')}{qoshimcha_izoh}"
                        f"\n\nFoydalanuvchi so'rovi: {caption}")
@@ -3380,8 +3418,10 @@ async def handle_photo(message: Message, state: FSMContext):
 
     except Exception as e:
         logger.error(f"Rasm xatosi: {str(e)}")
-        await message.answer("❌ Rasm tahlilida xatolik yuz berdi.")
-        await _refund_quota(user_id, MESSAGE_COST_PHOTO, quota)
+        if not await _xatoda_tayyorini_yubor(message, output_files,
+                                             file_quota_box, thread_id):
+            await message.answer("❌ Rasm tahlilida xatolik yuz berdi.")
+            await _refund_quota(user_id, MESSAGE_COST_PHOTO, quota)
     finally:
         if await _bosh(state, kalit):
             _navbatni_uygot(message.chat.id, state)
@@ -3455,6 +3495,8 @@ async def handle_document(message: Message, state: FSMContext):
 
     prompt = None
     kalit = None
+    output_files: list = []
+    file_quota_box: list = []
     try:
         file = await bot.get_file(document.file_id)
         from io import BytesIO
@@ -3524,8 +3566,6 @@ async def handle_document(message: Message, state: FSMContext):
         # CONCISE_INSTRUCTION bu yerga qo'shilmaydi —
         # get_openai_reply() ularni SYSTEM promptga o'zi qo'shadi (services/ai.py).
         prompt = f"{body}\n\nFoydalanuvchi so'rovi: {caption}"
-        output_files: list = []
-        file_quota_box: list = []
         images: list = []
         vidjetlar = _vidjet_royxati(message)
         stream_gen = get_gpt_reply(
@@ -3567,7 +3607,10 @@ async def handle_document(message: Message, state: FSMContext):
 
     except Exception as e:
         logger.error(f"Hujjat xatosi: {str(e)}")
-        if prompt:
+        if await _xatoda_tayyorini_yubor(message, output_files,
+                                         file_quota_box, thread_id):
+            pass
+        elif prompt:
             try:
                 await send_error_with_retry(
                     chat_id=chat_id, message_id=message.message_id,
@@ -3575,9 +3618,10 @@ async def handle_document(message: Message, state: FSMContext):
                 )
             except Exception:
                 pass
+            await _refund_quota(user_id, MESSAGE_COST_DOCUMENT, quota)
         else:
             await message.answer("❌ Hujjatni o'qishda xatolik yuz berdi.")
-        await _refund_quota(user_id, MESSAGE_COST_DOCUMENT, quota)
+            await _refund_quota(user_id, MESSAGE_COST_DOCUMENT, quota)
     finally:
         # Osilib qolgan "ko'rsatma kutilmoqda" bayrog'i keyingi xabarlarni
         # javobsiz yutib yuborardi — har qanday holatda tozalaymiz.
@@ -3663,6 +3707,8 @@ async def handle_voice(message: Message, state: FSMContext):
     except Exception:
         pass
 
+    output_files: list = []
+    file_quota_box: list = []
     try:
         voice = message.voice
         file_id = voice.file_id
@@ -3695,8 +3741,6 @@ async def handle_voice(message: Message, state: FSMContext):
 
         # CONCISE_INSTRUCTION bu yerga qo'shilmaydi —
         # get_openai_reply() ularni SYSTEM promptga o'zi qo'shadi (services/ai.py).
-        output_files: list = []
-        file_quota_box: list = []
         images: list = []
         vidjetlar = _vidjet_royxati(message)
         stream_gen = get_gpt_reply(chat_id, user_text, user_id=user_id,
@@ -3774,7 +3818,10 @@ async def handle_voice(message: Message, state: FSMContext):
 
     except Exception as e:
         logger.error(f"Voice error: {e}")
-        if user_text:
+        if await _xatoda_tayyorini_yubor(message, output_files,
+                                         file_quota_box, thread_id):
+            pass
+        elif user_text:
             try:
                 await send_error_with_retry(
                     chat_id=chat_id, message_id=message.message_id,
@@ -3782,9 +3829,10 @@ async def handle_voice(message: Message, state: FSMContext):
                 )
             except Exception:
                 pass
+            await _refund_quota(user_id, MESSAGE_COST_VOICE, quota)
         else:
             await message.answer("❌ Xatolik yuz berdi.")
-        await _refund_quota(user_id, MESSAGE_COST_VOICE, quota)
+            await _refund_quota(user_id, MESSAGE_COST_VOICE, quota)
     finally:
         try:
             if voice_path and os.path.exists(voice_path):

@@ -26,6 +26,7 @@ class DailyQuota:
         self._allowed = True
         self._unlimited = False
         self._succeeded = False
+        self._qaytarildi = False
 
     async def ensure_charged(self) -> bool:
         """Birinchi chaqiriqda sanoqdan bittasini yechadi. Keyingi
@@ -67,8 +68,14 @@ class DailyQuota:
 
     async def refund_if_unused(self) -> None:
         """Sanoq yechilgan, lekin hech qachon muvaffaqiyatli natija
-        bo'lmagan va foydalanuvchi cheksiz (premium) bo'lmasa — qaytaradi."""
-        if self._charged and self._allowed and not self._succeeded and not self._unlimited:
+        bo'lmagan va foydalanuvchi cheksiz (premium) bo'lmasa — qaytaradi.
+
+        ⚠️ BIR MARTA. Ikki joydan chaqiriladi: odatdagi yakunda `ai.py`,
+        «To'xtatish» va xatoda esa handler (u yerda `ai.py` ga navbat
+        yetmaydi). Bayroqsiz ikki marta qaytib, odam limitdan ortiq olardi."""
+        if (self._charged and self._allowed and not self._succeeded
+                and not self._unlimited and not self._qaytarildi):
+            self._qaytarildi = True
             await refund_daily(self.user_id, self.kind)
             self.used = max(0, self.used - 1)
 
