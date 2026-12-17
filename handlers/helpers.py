@@ -379,34 +379,15 @@ async def _reminder_body(task_text: str) -> str:
     kuni bir xil quruq xabar kelardi. Endi model vazifaga mos qisqa,
     samimiy matn yozadi.
 
-    tools_enabled=False — model internetga chiqib ketmasin: bu bir
-    bosqichli, arzon chaqiruv bo'lishi kerak.
-    chat_id=0 — daydjestdagi bilan bir xil sabab: foydalanuvchi tarixi
-    eslatmani buzmasin va eslatma uning tarixiga yozilmasin.
+    ⚠️ KICHIK model, alohida qisqa ko'rsatma (`ai.eslatma_matni`). Ilgari
+    `get_gpt_reply` orqali ketardi: asbobsiz bo'lsa ham to'liq tizim prompti
+    (5 891 token), asosiy model ro'yxati va «yuqori fikrlash» bilan — 400
+    belgili matn uchun ~6 190 token, har eslatmaga, har kuni (2026-12-17
+    o'lchovi). Tarixga tegmaydi va internetga chiqmaydi: asbob ham, tarix
+    ham bu chaqiruvda umuman yo'q.
     """
-    from services.ai import get_gpt_reply     # ⚠️ tsiklik import: ai -> ... -> helpers
-
-    prompt = (
-        f"Foydalanuvchi shu ish uchun eslatma qo'ygan edi: \"{task_text}\"\n"
-        f"Aynan o'sha vaqt keldi. Unga eslatma xabarini yoz.\n\n"
-        f"Qoidalar:\n"
-        f"- birinchi qator: ⏰ va ishning qisqa nomi (masalan "
-        f"\"⏰ Ishga ketish vaqti!\")\n"
-        f"- keyin 1-2 qisqa gap: rag'bat yoki foydali maslahat\n"
-        f"- o'zbek tilida, samimiy, 400 belgidan oshmasin\n"
-        f"- HAR SAFAR boshqacha yoz, shablon takrorlanmasin\n"
-        f"- savol berma, javob kutma, internetdan qidirma"
-    )
-    parts: list[str] = []
-    async for chunk in get_gpt_reply(0, prompt, is_pro=True, tools_enabled=False):
-        if not chunk or chunk.startswith("[STATUS]"):
-            continue
-        if "[CLEAR_TEXT]" in chunk:
-            parts.clear()
-            chunk = chunk.replace("[CLEAR_TEXT]", "")
-        if chunk:
-            parts.append(chunk)
-    return "".join(parts).strip()
+    from services import ai     # ⚠️ tsiklik import: ai -> ... -> helpers
+    return await ai.eslatma_matni(task_text)
 
 
 # Mavzudagi eslatma: avval o'sha mavzuga, u o'chirilgan bo'lsa — mavzusiz

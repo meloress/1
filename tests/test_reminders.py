@@ -255,44 +255,54 @@ async def test_ai_body():
     from handlers import helpers
 
     chaqiruv = {}
-
-    async def fake_reply(chat_id, prompt, **kw):
-        chaqiruv["chat_id"] = chat_id
-        chaqiruv["kw"] = kw
-        for c in ("⏰ Ishga ketish vaqti!\n\n", "Omad!"):
-            yield c
-
     import services.ai as ai_mod
-    real = ai_mod.get_gpt_reply
-    ai_mod.get_gpt_reply = fake_reply
+    from types import SimpleNamespace as NS
+
+    class _Responses:
+        async def create(self, **kw):
+            chaqiruv.update(kw)
+            return NS(output_text="⏰ Ishga ketish vaqti!\n\nOmad!", usage=None)
+
+    async def katta_model(*a, **k):
+        chaqiruv["katta"] = True
+        yield "⏰ katta modeldan"
+
+    real = (ai_mod.openai_client, ai_mod.get_gpt_reply)
+    ai_mod.openai_client, ai_mod.get_gpt_reply = NS(responses=_Responses()), katta_model
     try:
         body = await helpers._reminder_body("Ishga ketish")
     finally:
-        ai_mod.get_gpt_reply = real
+        ai_mod.openai_client, ai_mod.get_gpt_reply = real
     assert body.startswith("⏰ Ishga ketish vaqti!"), body
-    # Ichki chaqiruv: tarixga tegmasin va internetga chiqmasin.
-    assert chaqiruv["chat_id"] == 0
-    assert chaqiruv["kw"].get("tools_enabled") is False, \
-        "model qidiruvga chiqib ketadi — sekin va qimmat"
-    print("[16] eslatma matnini model yozadi OK")
+    # ⛔️ KICHIK model va QISQA ko'rsatma. Ilgari har eslatma asosiy model
+    # ro'yxati, to'liq tizim prompti (5 891 token) va «yuqori fikrlash» bilan
+    # yozilardi: 400 belgili matn uchun ~6 190 token, har kuni, har eslatmaga.
+    assert "katta" not in chaqiruv, "eslatma matni yana asosiy (qimmat) yo'ldan ketdi"
+    assert chaqiruv["model"] == ai_mod.HISTORY_SUMMARY_MODEL, chaqiruv.get("model")
+    assert len(chaqiruv["instructions"]) < 900, len(chaqiruv["instructions"])
+    # Ichki chaqiruv: tarix yo'q, asbob yo'q (internetga chiqmasin).
+    assert not chaqiruv.get("tools"), "model qidiruvga chiqib ketadi — sekin va qimmat"
+    assert len(chaqiruv["input"]) == 1 and "Ishga ketish" in chaqiruv["input"][0]["content"]
+    print("[16] eslatma matnini kichik model yozadi: tarixsiz, asbobsiz, qisqa ko'rsatma bilan OK")
 
     # Model yiqilsa — eslatma BARIBIR yetib borishi kerak.
     yuborilgan = {}
 
-    async def fail_reply(*a, **k):
-        raise RuntimeError("model yiqildi")
-        yield ""
+    class _Yiqiladi:
+        async def create(self, **kw):
+            raise RuntimeError("model yiqildi")
 
     async def fake_dm(user_id, text, kb=None, thread_id=0):
         yuborilgan["text"] = text
 
     real_dm = helpers._dm_or_deactivate
-    ai_mod.get_gpt_reply = fail_reply
+    real_client = ai_mod.openai_client
+    ai_mod.openai_client = NS(responses=_Yiqiladi())
     helpers._dm_or_deactivate = fake_dm
     try:
         await helpers._send_reminder(7, "Ishga ketish")
     finally:
-        ai_mod.get_gpt_reply = real
+        ai_mod.openai_client = real_client
         helpers._dm_or_deactivate = real_dm
     assert "Ishga ketish" in yuborilgan["text"], "zaxira eslatma ketmadi"
     print("[17] model yiqilsa ham eslatma yetib boradi OK")
