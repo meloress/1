@@ -135,6 +135,12 @@ async def _sandbox():
     r = await run_in_sandbox("print(6*7)")
     if not r.success or "42" not in r.stdout:
         raise RuntimeError((r.stderr or r.traceback or "natija yo'q")[-150:])
+    # Sandbox kodi bot muhitini (token, kalitlar) o'qiy olsa — bu ham buzilish:
+    # egasi logni o'qimaydi, deploy xabarida ❌ bo'lib ko'rinsin.
+    from services.sandbox import sirlar_tekshir
+    hukm = await sirlar_tekshir()
+    if "OCHIQ" in hukm:
+        raise RuntimeError(hukm)
 
 
 async def _qidiruv():

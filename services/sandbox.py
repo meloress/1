@@ -125,10 +125,18 @@ _ARXITEKTURA = {"x86_64": (0xC000003E, 41), "aarch64": (0xC00000B7, 198)}
 
 
 def _seccomp_dasturi():
-    """BPF: socket(AF_INET|AF_INET6) va io_uring_setup → EACCES, qolgani ruxsat.
-    AF_UNIX qoladi (kutubxonalar ichki ishlatadi). x86_64 da x32 raqamlari
+    """BPF: socket() faqat AF_UNIX uchun ochiq, io_uring_setup → EACCES, qolgani
+    ruxsat. AF_UNIX qoladi (kutubxonalar ichki ishlatadi). x86_64 da x32 raqamlari
     (>= 0x40000000) ham taqiqlanadi — aks holda socket'ning x32 varianti
-    filtrdan o'tib ketardi."""
+    filtrdan o'tib ketardi.
+
+    ⚠️ Ikki teshik yopilgan (2026-12-17 auditi):
+    - BEGONA ARXITEKTURA endi rad etiladi. Ilgari «boshqa arch → ruxsat» edi:
+      64-bitli jarayon 32-bitli chaqiruv yo'li bilan socket ochsa, filtr uni
+      boshqa arxitektura deb ko'rib o'tkazib yuborardi. Python o'zi bunday
+      chaqiruv qilmaydi, shuning uchun hammasini rad etish hech narsani buzmaydi.
+    - Ro'yxat «taqiqlangan oilalar» emas, «ruxsat etilgan oila»: INET/INET6
+      yopiq bo'lsa ham AF_PACKET (xom paket) ochiq qolgan edi."""
     import ctypes
     import platform
     arx = _ARXITEKTURA.get(platform.machine())
@@ -145,16 +153,15 @@ def _seccomp_dasturi():
     LD, JEQ, JGE, RET = 0x20, 0x15, 0x35, 0x06
     RUXSAT, RAD = 0x7FFF0000, 0x00050000 | 13          # SECCOMP_RET_ERRNO(EACCES)
     q = [(LD, 0, 0, 4),                   # 0: arch
-         (JEQ, 0, 7, arx[0]),             # 1: boshqa arch → ruxsat (9)
+         (JEQ, 0, 7, arx[0]),             # 1: boshqa arch → rad (9)
          (LD, 0, 0, 0),                   # 2: syscall raqami
-         (JGE, 6, 0, 0x40000000),         # 3: x32 → rad (10)
-         (JEQ, 5, 0, 425),                # 4: io_uring_setup → rad
-         (JEQ, 0, 3, arx[1]),             # 5: socket emas → ruxsat
+         (JGE, 5, 0, 0x40000000),         # 3: x32 → rad (9)
+         (JEQ, 4, 0, 425),                # 4: io_uring_setup → rad (9)
+         (JEQ, 0, 2, arx[1]),             # 5: socket emas → ruxsat (8)
          (LD, 0, 0, 16),                  # 6: args[0] = domain
-         (JEQ, 2, 0, 2),                  # 7: AF_INET → rad
-         (JEQ, 1, 0, 10),                 # 8: AF_INET6 → rad
-         (RET, 0, 0, RUXSAT),             # 9
-         (RET, 0, 0, RAD)]                # 10
+         (JEQ, 0, 1, 1),                  # 7: AF_UNIX → ruxsat (8), boshqasi → rad (9)
+         (RET, 0, 0, RUXSAT),             # 8
+         (RET, 0, 0, RAD)]                # 9
     massiv = (Filtr * len(q))(*[Filtr(*x) for x in q])
     return massiv, Dastur(len(q), ctypes.cast(massiv, ctypes.POINTER(Filtr)))
 
@@ -246,7 +253,15 @@ def _collect_output_files(output_dir: Path) -> Tuple[List[Tuple[str, bytes]], Li
     if not output_dir.is_dir():
         return files, warnings
 
+    ildiz = output_dir.resolve()
     for path in sorted(output_dir.rglob("*")):
+        # ⛔️ HAVOLA (symlink) O'QILMAYDI. Bu faylni bola emas, BOT o'qiydi —
+        # ya'ni botning huquqi bilan. `output/x.txt` tashqaridagi faylga
+        # (masalan /proc/self/environ) qarasa, tozalangan muhit ham, yopiq
+        # tarmoq ham yordam bermasdi: sirlar «natija fayl» bo'lib chatga ketardi.
+        if path.is_symlink() or not path.resolve().is_relative_to(ildiz):
+            warnings.append(f"'{path.name}' havola (symlink) — yuborilmadi.")
+            continue
         if not path.is_file():
             continue
         if len(files) >= MAX_OUTPUT_FILES:
@@ -462,6 +477,59 @@ async def tarmoq_tekshir() -> str:
     if "YOPIQ" in r.stdout:
         return "yopiq (seccomp + Python qo'riqchisi)"
     return "faqat Python qo'riqchisi (seccomp o'rnatilmadi)"
+
+
+def ota_muhitini_yop() -> bool:
+    """BOT jarayonini «o'qib bo'lmaydigan» qiladi (Linux: PR_SET_DUMPABLE=0).
+
+    ⛔️ NEGA: bola-jarayonning O'Z muhiti tozalangan, lekin u bot bilan bir xil
+    foydalanuvchi nomidan ishlaydi — yadro esa bir xil foydalanuvchiga boshqa
+    jarayonning muhitini (`/proc/<pid>/environ`) o'qishga ruxsat beradi. Ya'ni
+    «bola sirlarni umuman ko'rmaydi» degan va'da bu chaqiruvsiz yolg'on edi:
+    model yozgan bir qator kod BOT_TOKEN, OpenAI kaliti va baza manzilini
+    «natija fayl» qilib chiqara olardi. Bayroq qo'yilgach yadro bunday
+    o'qishni rad etadi (bola exec'dan keyin oddiy holatga qaytadi, ota esa
+    yopiq qoladi). Ishga tushishda BIR MARTA chaqiriladi; natijani
+    `sirlar_tekshir()` haqiqiy sandbox ichidan tekshiradi.
+
+    ponytail: bu faqat MUHITNI yopadi. Bola hali ham bot bilan bir xil
+    foydalanuvchi: kod fayllarini o'qiy oladi va botga signal yubora oladi.
+    To'liq yechim — sandbox'ni alohida foydalanuvchi (uid) bilan yuritish;
+    uni Linux'da sinab ko'rmasdan kiritib bo'lmaydi.
+    """
+    if not _HAS_RESOURCE:
+        return False
+    try:
+        import ctypes
+        libc = ctypes.CDLL(None, use_errno=True)
+        return libc.prctl(4, 0, 0, 0, 0) == 0          # PR_SET_DUMPABLE, 0
+    except Exception:
+        return False
+
+
+# Faqat «OCHIQ» / «YOPIQ» so'zini chiqaradi — muhitning o'zidan bir bayt ham emas.
+_SIR_SINOV = (
+    "import os\n"
+    "try:\n"
+    "    open('/proc/%d/environ' % os.getppid(), 'rb').read(1); print('OCHIQ')\n"
+    "except FileNotFoundError:\n"
+    "    print('PROC_YOQ')\n"
+    "except Exception as e:\n"
+    "    print('YOPIQ', type(e).__name__)\n"
+)
+
+
+async def sirlar_tekshir() -> str:
+    """Ishga tushishda: sandbox ichidagi kod bot muhitini o'qiy oladimi.
+    Bir qatorli hukm — logga va deploydan keyingi o'zini tekshirishga."""
+    r = await run_in_sandbox(_SIR_SINOV)
+    if not r.success:
+        return f"sinovning o'zi yiqildi: {r.traceback[:120]}".replace("\n", " ")
+    if "OCHIQ" in r.stdout:
+        return "OCHIQ — sandbox kodi bot muhitini o'qiy oladi!"
+    if "PROC_YOQ" in r.stdout:
+        return "tekshirib bo'lmadi (bu tizimda /proc yo'q)"
+    return "yopiq (bot muhiti sandbox'dan o'qilmaydi)"
 
 
 def _kill_process_tree(proc) -> None:

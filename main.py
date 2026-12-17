@@ -104,10 +104,18 @@ async def main():
     # bo'lmay qolganda model jimgina PDF ga o'tib ketardi.
     # Tarmoq izolyatsiyasi — kutubxona tekshiruvidan OLDIN: u 1-qatlamni
     # o'chirishi mumkin, kutubxonalar esa yakuniy rejimda tekshirilsin.
+    # Bot muhiti (token, kalitlar) sandbox kodidan yopiladi — birinchi sandbox
+    # ishga tushishidan OLDIN. Natijani haqiqiy sandbox ichidan tekshiramiz.
+    sandbox.ota_muhitini_yop()
     try:
         logger.info(f"🔒 [Sandbox] tarmoq: {await sandbox.tarmoq_tekshir()}")
     except Exception as e:
         logger.warning(f"[Sandbox] tarmoq tekshiruvi bajarilmadi: {e}")
+    try:
+        hukm = await sandbox.sirlar_tekshir()
+        (logger.error if "OCHIQ" in hukm else logger.info)(f"🔒 [Sandbox] sirlar: {hukm}")
+    except Exception as e:
+        logger.warning(f"[Sandbox] sirlar tekshiruvi bajarilmadi: {e}")
     try:
         nosozliklar = await sandbox.check_libraries()
         if nosozliklar:
