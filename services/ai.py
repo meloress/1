@@ -3084,6 +3084,31 @@ async def multi_source_deep_search(
 # HUJJAT VA RASM
 # ─────────────────────────────────────────────────────────────
 
+# Ofis hujjati (docx/xlsx/pptx) — zip. Ichidagi XML'ning OCHILGAN hajmi shundan
+# oshsa, fayl bot jarayonida ochilmaydi.
+_OFIS_XML_MAX = 50 * 1024 * 1024
+_OFIS_ZIP = ("docx", "xlsx", "xlsm", "pptx")
+
+
+def _ofis_xml_hajmi(file_bytes: bytes) -> int:
+    """Zip ichidagi XML qismlarning e'lon qilingan ochilgan hajmi (bayt).
+
+    ⛔️ NEGA: bir xil harflar ~1000 baravar siqiladi — 100 KB li .docx ichida
+    gigabaytli `document.xml` bo'lishi mumkin. Matn ajratish BOT jarayonida
+    ishlaydi (sandbox'da emas), ya'ni bitta shunday fayl xotirani to'ldirib,
+    botni HAMMA uchun yiqitardi. Sarlavhadagi hajmga ishonsa bo'ladi: `zipfile`
+    undan ortig'ini o'qimaydi. Rasm kabi qismlar sanalmaydi — ular siqilmaydi
+    va xotirani XML daraxti yeydi. Zip bo'lmasa 0: eski yo'l o'zi xato beradi."""
+    import zipfile
+    from io import BytesIO
+    try:
+        with zipfile.ZipFile(BytesIO(file_bytes)) as z:
+            return sum(i.file_size for i in z.infolist()
+                       if i.filename.lower().endswith((".xml", ".rels", ".vml")))
+    except Exception:
+        return 0
+
+
 def _extract_text_from_document_sync(file_bytes: bytes, filename: str) -> str:
     """
     Hujjatdan matnni ajratib olishning bloklovchi (CPU/IO) qismi.
@@ -3093,6 +3118,12 @@ def _extract_text_from_document_sync(file_bytes: bytes, filename: str) -> str:
     """
     ext = filename.lower().split('.')[-1] if '.' in filename else ''
     text = ""
+
+    if ext in _OFIS_ZIP and _ofis_xml_hajmi(file_bytes) > _OFIS_XML_MAX:
+        # «Matn o'qilmadi» yo'li: chaqiruvchi faylni sandbox'ga beradi — u
+        # xotira chegarasi bor ALOHIDA jarayon, yiqilsa ham bot tirik qoladi.
+        logger.warning(f"[Hujjat] ichki XML juda katta ({filename}) — bot ichida ochilmadi")
+        return "[BINARY]"
 
     if ext == 'pdf':
         # PDF fayllarni o'qish (eskisi kabi 10 sahifa limiti bilan)
