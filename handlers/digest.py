@@ -476,8 +476,11 @@ async def _send_digest(user_id: int, body: str, thread_id: int = 0) -> None:
     try:
         rich = build_rich_markdown(_DIGEST_HEADER_MD + body)
         for mavzu in _mavzular(thread_id):
-            if await _send_rich_message(user_id, markdown=rich, reply_markup=kb,
-                                        message_thread_id=mavzu) is not None:
+            # Timeout — rad etish emas: yetib borgan bo'lishi mumkin, takrorlamaymiz.
+            natija: list = []
+            if (await _send_rich_message(user_id, markdown=rich, reply_markup=kb,
+                                         message_thread_id=mavzu, outcome=natija) is not None
+                    or OUTCOME_UNKNOWN in natija):
                 return
     except Exception as e:
         logger.warning(f"[Daydjest] rich yuborilmadi (user={user_id}): {e}")

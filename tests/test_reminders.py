@@ -100,6 +100,18 @@ def test_next_run_at():
         datetime(2027, 1, 15, 9, 0, tzinfo=TASHKENT_TZ)
     print("[9] oy oxiri va yil chegarasi to'g'ri OK")
 
+    # ⚠️ PRODUCTION SHAKLI: asyncpg `run_at` ni UTC'da qaytaradi. «Har oyning
+    # 1-kuni 03:00» UTC'da oldingi oyning oxirgi kuni 22:00 — oy hisobi UTC
+    # kalendarida qilinsa fevraldan keyin 29-kunga siljib qolardi.
+    from datetime import timezone
+    joriy = datetime(2026, 2, 1, 3, 0, tzinfo=TASHKENT_TZ).astimezone(timezone.utc)
+    kunlar = []
+    for _ in range(4):
+        joriy = next_run_at(joriy, "monthly", joriy).astimezone(timezone.utc)
+        kunlar.append(joriy.astimezone(TASHKENT_TZ).strftime("%m-%d %H:%M"))
+    assert kunlar == ["03-01 03:00", "04-01 03:00", "05-01 03:00", "06-01 03:00"], kunlar
+    print("[25] oylik eslatma UTC'dan kelgan vaqtda ham o'z kunida qoladi OK")
+
 
 async def test_index_bounds():
     """Model bergan `index` noto'g'ri bo'lsa DB'ga TEGILMASLIGI kerak."""
@@ -301,6 +313,21 @@ async def test_vazifa():
         await helpers._vazifani_bajar(7, "Bugungi USD/UZS kursi")
         assert j["eslatma"] == ["Bugungi USD/UZS kursi"], "yiqilganda odam hech narsa olmadi"
         print("[21] yiqilsa — oddiy eslatma baribir yetib boradi OK")
+
+        # 28) TIMEOUT — rad etish EMAS: xabar yetib borgan bo'lishi mumkin.
+        # Ilgari vazifa natijasi rasmsiz QAYTA yuborilar, keyin yana model
+        # yozgan uchinchi eslatma ketardi (CHAT.md «A failed send is not the
+        # same as a rejected send» fon yuboruvchilarda bajarilmagan edi).
+        async def noaniq(chat_id, outcome=None, **kw):
+            j["yuborildi"].append((chat_id, kw.get("markdown", "")))
+            if outcome is not None:
+                outcome.append(msg.OUTCOME_UNKNOWN)
+            return None
+        j["yuborildi"], j["eslatma"], j["tarix"] = [], [], []
+        ai_mod.get_gpt_reply, msg._send_rich_message = reply, noaniq
+        await helpers._vazifani_bajar(7, "Bugungi USD/UZS kursi")
+        assert len(j["yuborildi"]) == 1 and not j["eslatma"], (j["yuborildi"], j["eslatma"])
+        print("[28] vazifa: timeout'da qayta yuborilmaydi (takror xabar yo'q) OK")
     finally:
         (helpers.database.pro_tarifmi, ai_mod.get_gpt_reply, msg._send_rich_message,
          ai_mod.safe_update_history, helpers._send_reminder) = asl
@@ -311,6 +338,33 @@ async def test_vazifa():
     w = w[w.index("async def reminder_watcher("):w.index("async def premium_expiry_watcher(")]
     assert 'if row.get("vazifa"):' in w and "_vazifani_bajar(" in w and "_send_reminder(" in w
     print("[22] kuzatuvchi vazifani bajaruvchiga, eslatmani eslatmaga yuboradi OK")
+
+    # 26) Botni bloklagan / ban qilingan odamning eslatmasi olinmaydi: aks holda
+    # har kuni model chaqirilib, yuborish rad etilar va qator ertaga surilardi.
+    dbk = kod(os.path.join(ROOT, "db", "database.py"))
+    dbk = dbk[dbk.index("async def due_scheduled_tasks("):dbk.index("async def advance_scheduled_task(")]
+    assert "u.is_active = FALSE" in dbk and "u.is_banned" in dbk and "NOT EXISTS" in dbk, dbk
+    print("[26] bloklagan/ban qilingan odamga eslatma (va model chaqiruvi) ketmaydi OK")
+
+    # 27) Model sekin javob bersa eslatma KUTIB QOLMAYDI: shablon ketadi; oddiy
+    # eslatma ham fonda — bittasi boshqalarini kechiktirmaydi.
+    assert "asyncio.create_task(_send_reminder(" in w, "oddiy eslatma navbatni to'sadi"
+    asl_body, asl_dm, asl_kut = helpers._reminder_body, helpers._dm_or_deactivate, helpers.ESLATMA_MATN_KUTISH
+    ketgan = []
+
+    async def _sekin(matn):
+        await asyncio.sleep(5)
+        return "kech keldi"
+
+    async def _dm(uid, matn, **kw):
+        ketgan.append(matn)
+    helpers._reminder_body, helpers._dm_or_deactivate, helpers.ESLATMA_MATN_KUTISH = _sekin, _dm, 0.05
+    try:
+        await asyncio.wait_for(helpers._send_reminder(5, "dori ichish"), timeout=2)
+    finally:
+        helpers._reminder_body, helpers._dm_or_deactivate, helpers.ESLATMA_MATN_KUTISH = asl_body, asl_dm, asl_kut
+    assert len(ketgan) == 1 and "dori ichish" in ketgan[0], ketgan
+    print("[27] model sekin bo'lsa eslatma shablon bilan o'z vaqtida ketadi OK")
 
 
 async def test_bepul_va_mavzu():
@@ -381,7 +435,7 @@ async def main():
     await test_ai_body()
     await test_vazifa()
     await test_bepul_va_mavzu()
-    print("\neslatmalar: barcha tekshiruvlar o'tdi (24/24).")
+    print("\neslatmalar: barcha tekshiruvlar o'tdi (28/28).")
 
 
 if __name__ == "__main__":

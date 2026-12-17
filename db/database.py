@@ -3453,7 +3453,11 @@ def next_run_at(current: datetime, repeat: str,
     if repeat == "once" or repeat not in REMINDER_REPEATS:
         return None
     now = now or datetime.now(TASHKENT_TZ)
-    nxt = current
+    # ⚠️ Oy hisobi TOSHKENT kalendarida. asyncpg `run_at` ni UTC'da qaytaradi:
+    # «har oyning 1-kuni 03:00» UTC'da oldingi oyning oxirgi kuni 22:00 — oy
+    # qo'shilganda kun oy oxiriga qirqilib, eslatma 29-kunga siljib qolardi
+    # (testlar faqat Toshkent vaqtini uzatgani uchun buni ko'rmagan).
+    nxt = current.astimezone(TASHKENT_TZ) if current.tzinfo else current
     # Tavan: buzuq ma'lumot cheksiz siklga aylanmasin.
     for _ in range(500):
         if repeat == "daily":
@@ -3547,10 +3551,19 @@ async def due_scheduled_tasks(limit: int = 100) -> List[Dict[str, Any]]:
     if pool is None:
         await create_db_pool()
     async with pool.acquire() as conn:
+        # ⚠️ Botni BLOKLAGAN yoki ban qilingan odamning eslatmasi olinmaydi.
+        # Aks holda har kuni model chaqirilib (vazifada — qidiruv bilan to'liq
+        # javob), yuborish rad etilar va qator ertaga suriluvchi edi: hech kim
+        # o'qimaydigan xabar uchun grant tokeni cheksiz sarflanardi. Qator
+        # o'chirilmaydi — odam qaytsa (`save_user` uni yana faol qiladi)
+        # eslatmalari davom etadi.
         rows = await conn.fetch(
-            'SELECT id, user_id, text, run_at, repeat, vazifa, thread_id, biznes_kimga '
-            'FROM scheduled_tasks '
-            'WHERE active AND run_at <= NOW() ORDER BY run_at LIMIT $1', limit)
+            'SELECT t.id, t.user_id, t.text, t.run_at, t.repeat, t.vazifa, t.thread_id, '
+            't.biznes_kimga FROM scheduled_tasks t '
+            'WHERE t.active AND t.run_at <= NOW() AND NOT EXISTS ('
+            'SELECT 1 FROM users u WHERE u.user_id = t.user_id '
+            'AND (u.is_active = FALSE OR COALESCE(u.is_banned, FALSE))) '
+            'ORDER BY t.run_at LIMIT $1', limit)
     return [dict(r) for r in rows]
 
 

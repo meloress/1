@@ -277,6 +277,22 @@ def _miss_you_text(n: int, tg_ism: str | None) -> str:
     return matn.format(ism=f", {ism}" if ism else "")
 
 
+async def _rich_yetdi(user_id: int, **kw) -> bool:
+    """Rich xabar yuboradi. True — yetdi YOKI NOANIQ (timeout / uzilish).
+
+    ⚠️ Noaniq holat «yetmadi» emas: Telegram xabarni olgan bo'lishi mumkin
+    (rasmli xabarni u manba saytdan o'zi yuklaydi va bu 60 s dan oshadi).
+    Uni rad etish deb sanab oddiyroq shaklda qayta yuborilsa odam bitta
+    eslatmani ikki-uch marta olardi. Shaxsiy chat yo'li buni allaqachon
+    ajratadi (CHAT.md «A failed send is not the same as a rejected send»);
+    fon yuboruvchilar ajratmas edi.
+    """
+    from handlers.messages import OUTCOME_UNKNOWN, _send_rich_message  # ⚠️ tsiklik
+    natija: list = []
+    return (await _send_rich_message(user_id, outcome=natija, **kw) is not None
+            or OUTCOME_UNKNOWN in natija)
+
+
 async def _send_miss_you(user_id: int, n: int, tg_ism: str | None) -> None:
     """Oddiy javob bilan bir xil ko'rinishda yuboradi, zaxirasi bilan."""
     from handlers.messages import _send_rich_message   # ⚠️ tsiklik import
@@ -284,8 +300,7 @@ async def _send_miss_you(user_id: int, n: int, tg_ism: str | None) -> None:
 
     body = _miss_you_text(n, tg_ism)
     try:
-        if await _send_rich_message(
-                user_id, markdown=build_rich_markdown(body)) is not None:
+        if await _rich_yetdi(user_id, markdown=build_rich_markdown(body)):
             return
     except Exception as e:
         logger.warning(f"[Sog'indik] rich yuborilmadi (user={user_id}): {e}")
@@ -353,6 +368,8 @@ async def _dm_or_deactivate(user_id: int, text: str, kb=None,
 
 
 _REMINDER_FALLBACK = "⏰ <b>Eslatma</b>\n\n<blockquote>{}</blockquote>"
+# Eslatma matnini model shuncha soniyada yozmasa — shablon ketadi.
+ESLATMA_MATN_KUTISH = 25
 
 
 async def _reminder_body(task_text: str) -> str:
@@ -410,16 +427,20 @@ async def _send_reminder(user_id: int, task_text: str, thread_id: int = 0) -> No
 
     body = ""
     try:
-        body = await _reminder_body(task_text)
+        # Muddat bilan: model osilib qolsa (mijoz timeouti 180 s) eslatma
+        # daqiqalab kechikardi — «9:00 da eslat» 9:03 da kelsa ishonch yo'qoladi.
+        # Vaqt tugasa pastdagi oddiy shablon ketadi.
+        body = await asyncio.wait_for(_reminder_body(task_text),
+                                      timeout=ESLATMA_MATN_KUTISH)
     except Exception as e:
-        logger.warning(f"[Eslatma] matn yozilmadi (user={user_id}): {e}")
+        logger.warning(f"[Eslatma] matn yozilmadi (user={user_id}): "
+                       f"{e or type(e).__name__}")
 
     if body:
         try:
             for mavzu in _mavzular(thread_id):
-                if await _send_rich_message(
-                        user_id, markdown=build_rich_markdown(body),
-                        message_thread_id=mavzu) is not None:
+                if await _rich_yetdi(user_id, markdown=build_rich_markdown(body),
+                                     message_thread_id=mavzu):
                     return
         except Exception as e:
             logger.warning(f"[Eslatma] rich yuborilmadi (user={user_id}): {e}")
@@ -471,18 +492,18 @@ async def _vazifani_bajar(user_id: int, task_text: str, thread_id: int = 0) -> N
         if not matn:
             raise ValueError("bo'sh javob")
         asos = build_rich_markdown(matn)
-        yuborildi = None
+        yuborildi = False
         for mavzu in _mavzular(thread_id):
-            yuborildi = await _send_rich_message(
+            yuborildi = await _rich_yetdi(
                 user_id, markdown=embed_images(asos, rasmlar), timeout=RICH_MEDIA_TIMEOUT,
                 message_thread_id=mavzu)
-            if yuborildi is None:
-                yuborildi = await _send_rich_message(
+            if not yuborildi:
+                yuborildi = await _rich_yetdi(
                     user_id, markdown=strip_custom_emoji(strip_image_tokens(asos)),
                     message_thread_id=mavzu)
-            if yuborildi is not None:
+            if yuborildi:
                 break
-        if yuborildi is None:
+        if not yuborildi:
             raise ValueError("yuborilmadi")
         # Tarix — javob TUSHGAN mavzuga («shu haqda batafsil» o'sha yerda ishlasin).
         tarix_mavzu = mavzu or 0
@@ -539,8 +560,11 @@ async def reminder_watcher():
                     asyncio.create_task(_vazifani_bajar(
                         row["user_id"], row["text"], row.get("thread_id") or 0))
                 else:
-                    await _send_reminder(row["user_id"], row["text"],
-                                         row.get("thread_id") or 0)
+                    # Bu ham fonda: ichida model chaqiruvi bor, ketma-ket
+                    # kutilsa bir daqiqaga qo'yilgan o'nta eslatmaning
+                    # oxirgisi daqiqalab kech qolardi.
+                    asyncio.create_task(_send_reminder(
+                        row["user_id"], row["text"], row.get("thread_id") or 0))
                 await asyncio.sleep(0.05)
         except Exception as e:
             logger.error(f"[Eslatma] fon vazifasida xatolik: {e}")
@@ -575,7 +599,10 @@ async def premium_expiry_watcher():
                 [pro_btn("💎 Pro'ni qaytarish", "pro:open", style=BTN_SUCCESS)]])
 
             for row in await database.take_expiry_reminders(within_days=3):
-                days_left = max(0, (row['premium_until'] - datetime.now(timezone.utc)).days)
+                # Yuqoriga yaxlitlanadi: 2 kun 20 soat — «3 kun», oxirgi sutkada «1 kun».
+                # `.days` pastga kesardi: oxirgi kunda «0 kun qoldi» chiqardi.
+                qoldi = (row['premium_until'] - datetime.now(timezone.utc)).total_seconds()
+                days_left = max(0, -int(-qoldi // 86400))
                 await _dm_or_deactivate(row['user_id'], (
                     f"⏳ <b>TARIFINGIZ TUGAYAPTI</b>\n"
                     f"━━━━━━━━━━━━━━━━━━━━\n\n"
