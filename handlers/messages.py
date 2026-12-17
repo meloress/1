@@ -1646,8 +1646,13 @@ async def _blokni_yubor(message: Message, tur: str, d: list, thread_id) -> None:
 
 async def process_stream_draft(message: Message, stream_generator, content_type: str = "text",
                                images: list | None = None,
-                               vidjetlar: list | None = None) -> str:
+                               vidjetlar: list | None = None,
+                               toxtadi: list | None = None) -> str:
     """OpenAI oqimini Telegram rich draft va yakuniy rich message ga ulaydi.
+
+    `toxtadi` — chaqiruvchi bergan ro'yxat; foydalanuvchi «To'xtatish»ni bossa
+    unga True qo'shiladi. Bo'sh javobning ikki sababini («model hech narsa
+    yozmadi» va «odam to'xtatdi») faqat shu ajratadi.
 
     `images` — services/ai.py topib bergan internet rasmlari ro'yxati.
     Model javob matnida [rasm:N] belgisini qoldirgan bo'lsa, u shu yerda
@@ -1929,6 +1934,8 @@ async def process_stream_draft(message: Message, stream_generator, content_type:
 
     finally:
         _stop_events.pop(draft_id, None)
+        if stopped and toxtadi is not None:
+            toxtadi.append(True)
         if stopped:
             # OpenAI oqimini ham yopamiz — aks holda so'rov fonda davom
             # etib, TO'XTATILGAN javob uchun ham token hisoblanardi.
@@ -3615,6 +3622,9 @@ async def handle_document(message: Message, state: FSMContext):
                 await send_error_with_retry(
                     chat_id=chat_id, message_id=message.message_id,
                     user_id=user_id, prompt=prompt, thread_id=thread_id,
+                    # «Qayta so'rash» shu belgidan hujjat ekanini biladi: faylni
+                    # qayta biriktiradi va tarixga shu qisqa qatorni yozadi.
+                    tarix=f"[Fayl yuborildi: {file_name}]: {caption}",
                 )
             except Exception:
                 pass

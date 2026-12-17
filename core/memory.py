@@ -157,12 +157,15 @@ def clear_text_merge_buffer(chat_id: int, thread_id: int = 0):
 
 def store_failed_request(chat_id: int, user_id: int, prompt: str,
                          original_text: str, error_message_id: int,
-                         thread_id: int = 0):
+                         thread_id: int = 0, tarix: str = ""):
     failed_requests[chat_id] = {
         "user_id":         user_id,
         "thread_id":       thread_id,
         "prompt":          prompt,
         "original_text":   original_text,
+        # Faqat HUJJAT yo'lida to'ladi: tarixga yoziladigan qisqa qator.
+        # «Qayta so'rash» shundan hujjat ekanini bilib, faylni qayta biriktiradi.
+        "tarix":           tarix,
         "attempts_manual": 0,
         "attempts_auto":   0,
         "error_message_id": error_message_id,

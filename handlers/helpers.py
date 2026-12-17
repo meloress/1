@@ -86,7 +86,7 @@ def mavzu_kwargs(thread_id) -> dict:
 async def send_error_with_retry(chat_id: int, message_id: int, user_id: int, prompt: str,
                                 original_text: str = "", reason: str = None,
                                 kind: str = "javob", thread_id: int = 0,
-                                retry: bool = True):
+                                retry: bool = True, tarix: str = ""):
     """
     Xatolik yuz berganda ekrandagi kutish xabarini tahrirlaydi,
     'Qayta urinish' tugmasini qo'shib xotiraga saqlaydi.
@@ -138,6 +138,7 @@ async def send_error_with_retry(chat_id: int, message_id: int, user_id: int, pro
         original_text=original_text,
         error_message_id=error_msg_id,
         thread_id=thread_id,
+        tarix=tarix,
     )
 
 
