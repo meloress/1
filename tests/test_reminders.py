@@ -112,6 +112,76 @@ def test_next_run_at():
     assert kunlar == ["03-01 03:00", "04-01 03:00", "05-01 03:00", "06-01 03:00"], kunlar
     print("[25] oylik eslatma UTC'dan kelgan vaqtda ham o'z kunida qoladi OK")
 
+    # «Har oyning 31-kuni»: fevralda 28-ga qirqiladi, lekin martda YANA 31.
+    # Asl kun saqlanmaganda qirqilgan 28 keyingi hamma oyga o'tib qolardi.
+    joriy = datetime(2026, 1, 31, 9, 0, tzinfo=TASHKENT_TZ).astimezone(timezone.utc)
+    kunlar = []
+    for _ in range(5):
+        joriy = next_run_at(joriy, "monthly", joriy, oy_kuni=31).astimezone(timezone.utc)
+        kunlar.append(joriy.astimezone(TASHKENT_TZ).strftime("%m-%d %H:%M"))
+    assert kunlar == ["02-28 09:00", "03-31 09:00", "04-30 09:00",
+                      "05-31 09:00", "06-30 09:00"], kunlar
+    # Asl kun noma'lum (eski qator) — avvalgidek joriy kundan hisoblanadi.
+    eski = next_run_at(datetime(2026, 2, 28, 9, 0, tzinfo=TASHKENT_TZ), "monthly",
+                       datetime(2026, 2, 28, 9, 0, tzinfo=TASHKENT_TZ))
+    assert eski == datetime(2026, 3, 28, 9, 0, tzinfo=TASHKENT_TZ), eski
+    print("[29] «har oyning 31-kuni» qisqa oydan keyin yana 31-ga qaytadi OK")
+
+
+class _Conn:
+    """Baza o'rnida: nima yozilganini eslab qoladi (haqiqiy bazaga tegilmaydi)."""
+    def __init__(self):
+        self.yozildi = []
+
+    async def fetchval(self, sql, *a):
+        return 0
+
+    async def execute(self, sql, *a):
+        self.yozildi.append((sql, a))
+        return "INSERT 0 1"
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+
+class _Pool:
+    def __init__(self, conn):
+        self.conn = conn
+
+    def acquire(self):
+        return self.conn
+
+
+async def test_oy_kuni_saqlanadi():
+    """Oylik eslatmaning asl kuni bazaga yoziladi va surishda ishlatiladi."""
+    from db import database as db
+    conn = _Conn()
+    asl = db.pool
+    db.pool = _Pool(conn)
+    try:
+        ertaga = datetime.now(TASHKENT_TZ) + timedelta(days=1)
+        vaqt = ertaga.strftime("%Y-%m-%d 09:00")
+        await db.create_scheduled_task(7, "Ijara", vaqt, repeat="monthly")
+        await db.create_scheduled_task(7, "Bir marta", vaqt, repeat="once")
+        oylik, bir = conn.yozildi[0], conn.yozildi[1]
+        assert "oy_kuni" in oylik[0] and oylik[1][-1] == ertaga.day, oylik
+        assert bir[1][-1] is None, bir
+        print("[30] oylik eslatmaning asl kuni yoziladi, bir martalikda — yo'q OK")
+
+        conn.yozildi.clear()
+        # 28-fevralda yuborildi, asl kun 31 — keyingisi 31-mart bo'lishi kerak.
+        fev = datetime(2099, 2, 28, 9, 0, tzinfo=TASHKENT_TZ)
+        await db.advance_scheduled_task(5, fev, "monthly", 31)
+        sql, a = conn.yozildi[0]
+        assert "UPDATE scheduled_tasks SET run_at" in sql, sql
+        assert a[1].astimezone(TASHKENT_TZ).strftime("%m-%d") == "03-31", a
+        print("[31] surishda asl kun ishlatiladi: 28-fevral -> 31-mart OK")
+    finally:
+        db.pool = asl
+
 
 async def test_index_bounds():
     """Model bergan `index` noto'g'ri bo'lsa DB'ga TEGILMASLIGI kerak."""
@@ -435,7 +505,8 @@ async def main():
     await test_ai_body()
     await test_vazifa()
     await test_bepul_va_mavzu()
-    print("\neslatmalar: barcha tekshiruvlar o'tdi (28/28).")
+    await test_oy_kuni_saqlanadi()
+    print("\neslatmalar: barcha tekshiruvlar o'tdi (31/31).")
 
 
 if __name__ == "__main__":

@@ -377,6 +377,17 @@ async def create_users_table():
                 sent_at TIMESTAMPTZ
             );
         ''')
+        # `done_at` — yuborish TUGAGAN vaqt. `sent_at` bor, `done_at` yo'q qator
+        # = deploy yarmida uzgan tarqatma (adminga aytiladi). Ustun BIRINCHI
+        # marta qo'shilganda eski qatorlar yopiladi: aks holda oylar oldingi
+        # hamma tarqatma «uzilgan» bo'lib ko'rinardi.
+        if not await conn.fetchval(
+                "SELECT 1 FROM information_schema.columns "
+                "WHERE table_name = 'scheduled_broadcasts' AND column_name = 'done_at'"):
+            await conn.execute(
+                'ALTER TABLE scheduled_broadcasts ADD COLUMN IF NOT EXISTS done_at TIMESTAMPTZ')
+            await conn.execute(
+                'UPDATE scheduled_broadcasts SET done_at = sent_at WHERE sent_at IS NOT NULL')
         await conn.execute('''
             CREATE TABLE IF NOT EXISTS watch_settings (
                 id INT PRIMARY KEY DEFAULT 1,
@@ -593,6 +604,13 @@ async def create_users_table():
         await conn.execute('''
             ALTER TABLE scheduled_tasks
                 ADD COLUMN IF NOT EXISTS biznes_kimga BIGINT NOT NULL DEFAULT 0
+        ''')
+        # Oylik eslatmaning ASL kuni (1-31). «Har oyning 31-kuni» fevralda
+        # 28-ga qirqiladi; asl kun saqlanmaganda o'sha 28 keyingi hamma oyga
+        # o'tib qolardi. NULL — eski qator yoki oylik emas (eski xulq).
+        await conn.execute('''
+            ALTER TABLE scheduled_tasks
+                ADD COLUMN IF NOT EXISTS oy_kuni SMALLINT
         ''')
 
         # Telegram Business ulanishlari (REJA.md 0.5). Har `business_message`
@@ -3432,18 +3450,21 @@ def parse_run_at(when: str, now: Optional[datetime] = None) -> Optional[datetime
     return dt
 
 
-def _add_months(dt: datetime, n: int) -> datetime:
-    """Oy qo'shadi, oy oxirini QIRQADI: 31-yanvar + 1 oy = 28/29-fevral."""
+def _add_months(dt: datetime, n: int, kun: Optional[int] = None) -> datetime:
+    """Oy qo'shadi, oy oxirini QIRQADI: 31-yanvar + 1 oy = 28/29-fevral.
+    `kun` — eslatmaning asl kuni: qirqish har oy UNDAN hisoblanadi, shunda
+    fevraldagi 28 martda yana 31 bo'ladi."""
     import calendar
     month = dt.month - 1 + n
     year = dt.year + month // 12
     month = month % 12 + 1
     return dt.replace(year=year, month=month,
-                      day=min(dt.day, calendar.monthrange(year, month)[1]))
+                      day=min(kun or dt.day, calendar.monthrange(year, month)[1]))
 
 
 def next_run_at(current: datetime, repeat: str,
-                now: Optional[datetime] = None) -> Optional[datetime]:
+                now: Optional[datetime] = None,
+                oy_kuni: Optional[int] = None) -> Optional[datetime]:
     """Keyingi ishga tushish vaqti. None = takrorlanmaydi, o'chirilsin.
 
     Bot bir necha kun o'chib turgan bo'lsa `current` ancha orqada qoladi —
@@ -3465,7 +3486,7 @@ def next_run_at(current: datetime, repeat: str,
         elif repeat == "weekly":
             nxt += timedelta(days=7)
         else:
-            nxt = _add_months(nxt, 1)
+            nxt = _add_months(nxt, 1, oy_kuni)
         if nxt > now:
             return nxt
     return None
@@ -3486,8 +3507,10 @@ async def create_scheduled_task(user_id: int, text: str, when: str,
         return f"noma'lum takrorlanish — {', '.join(REMINDER_REPEATS)} dan biri bo'lishi kerak"
     run_at = parse_run_at(when)
     if run_at is None:
+        # Muddat konstantadan: matn «2 yil» derdi, chegara esa 31 kun edi —
+        # model egasiga noto'g'ri sababni aytardi.
         return ("vaqt yaroqsiz — 'YYYY-MM-DD HH:MM' formatida, o'tmishda "
-                "bo'lmagan va 2 yildan uzoq bo'lmagan vaqt bering")
+                f"bo'lmagan va {REMINDER_MAX_AHEAD_DAYS} kundan uzoq bo'lmagan vaqt bering")
 
     global pool
     if pool is None:
@@ -3501,9 +3524,9 @@ async def create_scheduled_task(user_id: int, text: str, when: str,
                     "avval keraksizini bekor qiling")
         await conn.execute(
             'INSERT INTO scheduled_tasks (user_id, text, run_at, repeat, vazifa, thread_id, '
-            'biznes_kimga) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+            'biznes_kimga, oy_kuni) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
             user_id, text, run_at, repeat, bool(vazifa), int(thread_id or 0),
-            int(biznes_kimga or 0))
+            int(biznes_kimga or 0), run_at.day if repeat == "monthly" else None)
     return f"qo'yildi: {run_at:%Y-%m-%d %H:%M}" + (
         f" ({repeat})" if repeat != "once" else "") + (
         " — vaqti kelganda bajarib, natijani yuboraman" if vazifa else "")
@@ -3559,7 +3582,7 @@ async def due_scheduled_tasks(limit: int = 100) -> List[Dict[str, Any]]:
         # eslatmalari davom etadi.
         rows = await conn.fetch(
             'SELECT t.id, t.user_id, t.text, t.run_at, t.repeat, t.vazifa, t.thread_id, '
-            't.biznes_kimga FROM scheduled_tasks t '
+            't.biznes_kimga, t.oy_kuni FROM scheduled_tasks t '
             'WHERE t.active AND t.run_at <= NOW() AND NOT EXISTS ('
             'SELECT 1 FROM users u WHERE u.user_id = t.user_id '
             'AND (u.is_active = FALSE OR COALESCE(u.is_banned, FALSE))) '
@@ -3569,14 +3592,14 @@ async def due_scheduled_tasks(limit: int = 100) -> List[Dict[str, Any]]:
 
 @with_db_retry()
 async def advance_scheduled_task(task_id: int, run_at: datetime,
-                                 repeat: str) -> None:
+                                 repeat: str, oy_kuni: Optional[int] = None) -> None:
     """Yuborilgandan keyin: keyingi vaqtga suradi yoki BUTUNLAY o'chiradi.
 
     Bir martalik eslatma yuborilgach qator O'CHIRILADI (ilgari
     active=FALSE qilinardi). Sabab: ular hech qachon qayta kerak
     bo'lmaydi, lekin jadvalda abadiy yotib, o'sib boraveradi.
     """
-    nxt = next_run_at(run_at, repeat)
+    nxt = next_run_at(run_at, repeat, oy_kuni=oy_kuni)
     global pool
     if pool is None:
         await create_db_pool()
@@ -5817,6 +5840,33 @@ async def mark_broadcast_sent(broadcast_id: int) -> None:
         await conn.execute(
             'UPDATE scheduled_broadcasts SET sent_at = NOW() WHERE id = $1',
             broadcast_id)
+
+
+@with_db_retry()
+async def mark_broadcast_done(broadcast_id: int) -> None:
+    """Tarqatma oxirigacha yuborildi (yoki uzilgani adminga aytildi)."""
+    global pool
+    if pool is None:
+        await create_db_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(
+            'UPDATE scheduled_broadcasts SET done_at = NOW() WHERE id = $1',
+            broadcast_id)
+
+
+@with_db_retry()
+async def uzilgan_tarqatmalar(gacha: datetime) -> List[Dict[str, Any]]:
+    """`gacha` dan OLDIN boshlanib, tugamay qolgan tarqatmalar — ya'ni oldingi
+    jarayon yuborayotganda o'lgan. Shu jarayonning o'zi yuborayotgani kirmaydi."""
+    global pool
+    if pool is None:
+        await create_db_pool()
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            '''SELECT id, admin_id, sent_at FROM scheduled_broadcasts
+               WHERE sent_at IS NOT NULL AND done_at IS NULL AND sent_at < $1
+               ORDER BY sent_at LIMIT 20''', gacha)
+    return [dict(r) for r in rows]
 
 
 # ═══════════════════════════════════════════════════════════════════

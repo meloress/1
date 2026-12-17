@@ -542,7 +542,7 @@ async def reminder_watcher():
                 # takrorlashdan yaxshi.
                 try:
                     await database.advance_scheduled_task(
-                        row["id"], row["run_at"], row["repeat"])
+                        row["id"], row["run_at"], row["repeat"], row.get("oy_kuni"))
                 except Exception as e:
                     logger.error(f"[Eslatma] surishda xatolik id={row['id']}: {e}")
                     continue

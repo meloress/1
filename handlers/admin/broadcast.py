@@ -557,20 +557,21 @@ async def _send_to_many(src_chat_id: int, src_message_id: int, buttons: list,
     return success, fail, cancelled, style_downgraded
 
 
-async def run_broadcast(*, src_chat_id: int, src_message_id: int,
-                        buttons: list, segment: str):
-    """Rejalashtirilgan tarqatma uchun: oluvchini O'ZI hisoblab yuboradi.
+async def rejali_oluvchilar(segment: str) -> list:
+    """Rejalashtirilgan tarqatma oluvchilari — YUBORISH paytida hisoblanadi.
 
-    ⚠️ Oluvchilar ro'yxati bazada saqlanmaydi va aynan SHU YERDA
-    hisoblanadi: tarqatma bir kun oldin rejalashtirilgan bo'lsa,
-    o'shandagi ro'yxatga keyin qo'shilganlar kirmay qolardi.
+    ⚠️ Ro'yxat bazada saqlanmaydi: tarqatma bir kun oldin rejalashtirilgan
+    bo'lsa, o'shandagi ro'yxatga keyin qo'shilganlar kirmay qolardi.
+    ⛔️ Xato YUTILMAYDI: ilgari baza uzilsa bo'sh ro'yxat qaytib, tarqatma
+    «yuborildi» deb belgilanar va adminga «0 ta» ketardi — xabar yo'qolardi.
     """
-    try:
-        users = await database_module.get_all_users()
-    except Exception:
-        logger.exception("get_all_users error (rejali tarqatma)")
-        return 0, 0
-    target_ids = [u["user_id"] for u in _filter_users_by_segment(users, segment)]
+    users = await database_module.get_all_users()
+    return [u["user_id"] for u in _filter_users_by_segment(users, segment)]
+
+
+async def run_broadcast(*, src_chat_id: int, src_message_id: int,
+                        buttons: list, target_ids: list):
+    """Rejalashtirilgan tarqatmani tayyor ro'yxatga yuboradi."""
     success, fail, _, _ = await _send_to_many(
         src_chat_id, src_message_id, buttons, target_ids)
     return success, fail

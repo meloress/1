@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 TASHKENT = timezone(timedelta(hours=5))
 REPORT_HOUR = 9                 # Toshkent vaqti bilan ertalabki hisobot
 CHECK_INTERVAL = 300            # rejalashtirilgan tarqatmani tekshirish oralig'i
+UZILGAN_KUTISH = timedelta(minutes=10)   # deploydan keyin eski jarayon tugashini kutish
 
 # ⚠️ Bu yerda ILGARI `ACTIVITY_LABELS` degan QO'LDA yozilgan uchinchi
 # nusxa turardi va unda `location_message` YO'Q edi — ya'ni kunlik
@@ -147,32 +148,78 @@ async def scheduled_broadcast_watcher():
     kun oldin rejalashtirilgan bo'lsa, o'shandagi ro'yxat eskirgan
     bo'lardi — yangi qo'shilganlar xabarni olmasdi.
     """
-    from handlers.admin.broadcast import run_broadcast
-
+    boshlandi = datetime.now(timezone.utc)
+    uzilgan_aytildi = False
     while True:
         await asyncio.sleep(CHECK_INTERVAL)
         try:
-            for item in await database_module.due_scheduled_broadcasts():
-                # Avval "yuborildi" deb belgilaymiz: yuborish bir necha
-                # daqiqa davom etadi va shu paytda watcher yana aylanib,
-                # xabarni IKKINCHI marta yuborishi mumkin edi.
-                await database_module.mark_broadcast_sent(item["id"])
-                natija = await run_broadcast(
-                    src_chat_id=item["src_chat_id"],
-                    src_message_id=item["src_message_id"],
-                    buttons=item.get("buttons") or [],
-                    segment=item.get("segment") or "all",
-                )
-                logger.info(f"[Rejali tarqatma] #{item['id']} — {natija}")
-                try:
-                    await bot.send_message(
-                        item["admin_id"],
-                        f"🕒 Rejalashtirilgan tarqatma yuborildi.\n"
-                        f"✅ {natija[0]} ta · ❌ {natija[1]} ta")
-                except Exception:
-                    pass
+            # Bir marta, ishga tushgandan UZILGAN_KUTISH o'tgach: deployda eski
+            # jarayon hali bir muddat ishlab, tarqatmasini tugatib qo'yishi
+            # mumkin — darrov tekshirilsa yolg'on ogohlantirish ketardi.
+            if (not uzilgan_aytildi
+                    and datetime.now(timezone.utc) - boshlandi >= UZILGAN_KUTISH):
+                uzilgan_aytildi = True
+                await _uzilgan_tarqatmalarni_ayt(boshlandi)
+            await _rejali_tarqatmalarni_yubor()
         except Exception:
             logger.exception("rejalashtirilgan tarqatma yuborilmadi")
+
+
+async def _rejali_tarqatmalarni_yubor() -> None:
+    """Kuzatuvchining bitta aylanishi (test shu funksiyani chaqiradi)."""
+    from handlers.admin.broadcast import rejali_oluvchilar, run_broadcast
+
+    for item in await database_module.due_scheduled_broadcasts():
+        # Oluvchilar BELGIDAN OLDIN yuklanadi: baza shu payt uzilsa tarqatma
+        # belgilanmay qoladi va keyingi aylanishda qayta urinadi.
+        try:
+            oluvchilar = await rejali_oluvchilar(item.get("segment") or "all")
+        except Exception:
+            logger.exception(f"[Rejali tarqatma] #{item['id']} — oluvchilar o'qilmadi, "
+                             "keyingi aylanishda qayta urinadi")
+            continue
+        # Avval "yuborildi" deb belgilaymiz: yuborish bir necha
+        # daqiqa davom etadi va shu paytda watcher yana aylanib,
+        # xabarni IKKINCHI marta yuborishi mumkin edi.
+        await database_module.mark_broadcast_sent(item["id"])
+        natija = await run_broadcast(
+            src_chat_id=item["src_chat_id"],
+            src_message_id=item["src_message_id"],
+            buttons=item.get("buttons") or [],
+            target_ids=oluvchilar,
+        )
+        # «Tugadi» belgisi: u yo'q qator — yuborish yarmida uzilgan tarqatma.
+        await database_module.mark_broadcast_done(item["id"])
+        logger.info(f"[Rejali tarqatma] #{item['id']} — {natija}")
+        try:
+            await bot.send_message(
+                item["admin_id"],
+                f"🕒 Rejalashtirilgan tarqatma yuborildi.\n"
+                f"✅ {natija[0]} ta · ❌ {natija[1]} ta")
+        except Exception:
+            pass
+
+
+async def _uzilgan_tarqatmalarni_ayt(gacha: datetime) -> None:
+    """Yuborish paytida bot qayta ishga tushgan tarqatmalarni adminga aytadi.
+
+    ⛔️ Qayta YUBORILMAYDI: kim olgani saqlanmaydi, davom ettirish olganlarga
+    ikkinchi marta yuborish bo'lardi. Ilgari esa bu holat umuman jim edi —
+    panelda «yuborilgan» turardi, auditoriyaning bir qismi esa olmagan."""
+    for item in await database_module.uzilgan_tarqatmalar(gacha):
+        # Avval yopamiz: xabar ketmasa ham har deployda takrorlanmasin.
+        await database_module.mark_broadcast_done(item["id"])
+        vaqt = item["sent_at"].astimezone(TASHKENT).strftime("%d.%m %H:%M")
+        logger.warning(f"[Rejali tarqatma] #{item['id']} yarmida uzilgan ({vaqt})")
+        try:
+            await bot.send_message(
+                item["admin_id"],
+                f"⚠️ Rejalashtirilgan tarqatma #{item['id']} ({vaqt} da boshlangan) "
+                "yuborilayotganda bot qayta ishga tushdi.\n"
+                "Oluvchilarning bir qismi xabarni olmagan. Takror bo'lmasligi uchun "
+                "o'zi qayta yuborilmadi — kerak bo'lsa yangidan yuboring.")
+        except Exception:
+            pass
 
 # ═══════════════════════════════════════════════════════════════════
 #  OGOHLANTIRISHLAR
