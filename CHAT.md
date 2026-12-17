@@ -78,6 +78,17 @@ it" and "that's wrong" are deliberately **not** told apart — a word list for t
 same brittle prefix trick in every language; both need more thought than their own text shows.
 The quota cost (`message_cost`) still reads the text alone, so a "ha" costs a cheap message.
 
+⛔️ **The "complex" keywords match at a word start, never inside a word (2026-12-17).** The old
+`kw in lowered` found "bug" in «bugun», "api" in «kapital» / «terapiya» / "capital" and
+"masala" in «masalan», so «bugun havo qanday» ran at `medium` (Pro: `high`) **and** was charged
+the deep-message price — every question with "today" in it. `_COMPLEX_RE` anchors each keyword
+to a word start (suffixed forms such as «kodni», «masalani», «bugni» still match) and
+`_KALIT_ISTISNO` carves out the two everyday words that share a stem («bugun…», «masalan»);
+«ehtimol» (colloquial "maybe") became «ehtimolli». Four `eval_chat` cases changed level
+(`kurs`, `yangilik`, `ai_yangilik`, `ingliz`) and were re-run. A Business customer reply is
+capped at `low` whatever this picks (`BIZNES_EFFORT_TAVAN`, `build_request_params(tavan=)`) —
+see `BIZNES.md` «Javob sifati».
+
 ### The stop button needs two things aiogram won't do for you
 
 `sendRichMessageDraft(can_stop=True)` makes Telegram send a `stopped_message_generation` update. aiogram 3.31.0 knows that type, so `main.py` registers a plain `@dp.stopped_message_generation()` observer that maps `event.draft_id` → `handlers.messages.request_stop()`. Registration order does not matter — the observer does not touch the `dp.message` chain.

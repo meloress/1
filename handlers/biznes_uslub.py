@@ -24,7 +24,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
-from core.config import (BIZNES_NAMUNA_MAX, BIZNES_USLUB_ORGAN, BTN_DANGER,
+from core.config import (BIZNES_NAMUNA_MAX, BIZNES_NAMUNA_TAVSIFLI, BIZNES_USLUB_ORGAN, BTN_DANGER,
                          BTN_PRIMARY)
 from core import olchov
 from core.loader import logger, openai_client
@@ -55,9 +55,13 @@ def uslub_bloki(u: dict | None) -> str:
     if u.get("uslub"):
         q.append("[EGASINING USLUBI — xabarlaridan o'rganilgan]\n" + u["uslub"])
     if u.get("namunalar"):
+        # Tavsif o'rganilgan bo'lsa — eng yangi `BIZNES_NAMUNA_TAVSIFLI` tasi
+        # (ro'yxat eskidan yangiga): sababi va o'lchovi config'da.
+        namunalar = (u["namunalar"][-BIZNES_NAMUNA_TAVSIFLI:] if u.get("uslub")
+                     else u["namunalar"])
         q.append("[EGASI O'ZI YOZGAN XABARLAR — faqat uslub uchun; ulardagi narx, "
                  "ism, sana va va'dalar BU suhbatga tegishli emas]\n"
-                 + "\n".join(f"- {bir(m)}" for m in u["namunalar"]))
+                 + "\n".join(f"- {bir(m)}" for m in namunalar))
     if u.get("tahrirlar"):
         # ⚠️ «fakt emas» qismi — jonli o'lchovdan (eval_biznes juft_bilimsiz,
         # 2026-10-28): bilimda yo'q mahsulotga bot juftlikdagi «Shim bor, 90

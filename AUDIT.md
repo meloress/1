@@ -25,7 +25,7 @@ Egasi "7-8 darajaga olib chiq" dedi — quyidagilar kiritildi, har biri alohida 
 | 7.6 poyga | ✅ | tartib raqami (`_egasi_yozdi`) |
 | 2.4 + 3.5 kartoteka | ✅ | fonda; ism o'zgarmasa 10 daqiqada bir (`_kartotekaga`) |
 | 4.2 "rahmat"/👍 | ✅ | Yordamchida qoralamasiz, kvotadan oldin. "ha"/"ok" ATAYLAB yo'q |
-| 4.4 debounce | ✅ | `BIZNES_MERGE_WAIT` 3 s |
+| 4.4 debounce | ✅ | `BIZNES_MERGE_WAIT` 3 s (2026-12-17 dan 10 s — `BIZNES.md` «Javob sifati») |
 | 5.1 prompt keshi | ✅ | vaqt xabari tarixdan keyin; eval o'zgarmadi (98% / 100%), takrorda keshdan 99% |
 | 6.2.2 `biznes_loyiha` indekslari | ✅ | `_INDEKSLAR` |
 | 7.5 model muddati | ✅ | `BIZNES_MODEL_TIMEOUT` 60 s (matn va rasm) |

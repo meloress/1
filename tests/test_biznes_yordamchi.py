@@ -378,4 +378,24 @@ check(24, "DM navbati business (manfiy) buferini uyg'otmaydi",
 check(25, "yangi faollik turlari ACTIVITY_TYPES'da",
       {"biznes_loyiha", "biznes_yuborildi"} <= set(c.ACTIVITY_TYPES))
 
-print("\nHammasi o'tdi: 25/25")
+# ── 26. «Javob» (reply) qilingan xabar modelga boradi (2026-12-17) ──
+# «shu bormi?» — «shu» qaysi xabarligi faqat reply'da. Qoralama yo'lida ham
+# model uni ko'radi; bazaga (egasi kartochkasi, juftlik) mijozning O'Z matni.
+q.clear()
+iqtibosli = xabar("shu bormi?")
+iqtibosli.reply_to_message = NS(text="Qizil atirgul keldi", caption=None,
+                                from_user=NS(id=EGASI))
+
+
+async def _kut():
+    await b.biznes_xabar(iqtibosli)
+    await asyncio.sleep(0.2)
+
+asyncio.run(_kut())
+sorov = next(x[1] for x in q if x[0] == "gpt")
+check(26, "reply: model iqtibosni ko'radi; loyiha va tarixda mijozning o'z matni",
+      "Qizil atirgul keldi" in sorov and sorov.endswith("shu bormi?")
+      and ("yarat", "shu bormi?", "Atirgul 25 000 so'm.") in q
+      and ("tarix", "shu bormi?", "user") in q)
+
+print("\nHammasi o'tdi: 26/26")

@@ -133,4 +133,12 @@ nomlar = {n for n, _ in database._INDEKSLAR}
 check(8, "biznes_loyiha: kutayotgan va egasi bo'yicha indeks",
       {"idx_biznes_loyiha_kutmoqda", "idx_biznes_loyiha_egasi"} <= nomlar)
 
-print("\nHammasi o'tdi: 8/8")
+# ── 9. Bo'lak-bo'lak yozilgan xabarlar (2026-12-17, jonli log o'lchovi) ──
+# 3 soniyada: kutishi «yo'q» egada 406 to'plamning 93% i bitta xabar edi va
+# 44% i oldingisidan 20 soniya ichida kelgan — mijoz gapini tugatmasdan bot
+# yarmiga javob berardi (har bo'lak ~5 800 token). «Kutish vaqti»ning birinchi
+# qiymati debounce'dan uzun bo'lishi shart, aks holda u tugma hech narsa qilmaydi.
+check(9, "debounce kamida 10 s va «Kutish vaqti»ning eng kichik qiymatidan qisqa",
+      10 <= config.BIZNES_MERGE_WAIT < min(v for v in config.BIZNES_KUTISH_VARIANT if v))
+
+print("\nHammasi o'tdi: 9/9")

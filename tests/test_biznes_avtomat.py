@@ -124,6 +124,31 @@ check(6, "mijoz yo'li (rasm bilan): tool yo'q, egasi xotirasi yo'q, yo'riqnoma d
       and yoriq_a not in ushlangan["instructions"]
       and {"role": "developer", "content": yoriq_a} in ushlangan["input"]
       and "".join(chiqish) == "Chiroyli gul!")
+# Hafta kuni (2026-12-17): faqat sana aytilganda «ertaga ishlaysizlarmi» savoliga
+# model kunni o'zi hisoblab, 6 tadan 3 tasida adashdi (eval_biznes hafta_*).
+vaqt_xabari = next(m["content"] for m in ushlangan["input"]
+                   if m["role"] == "developer" and m["content"].startswith("[TIZIM MA'LUMOTI]"))
+check("6a", "mijoz yo'li: vaqt xabarida bugungi hafta kuni bor",
+      ai.HAFTA_KUNLARI[datetime.now(database.TASHKENT_TZ).weekday()] in vaqt_xabari
+      and len(ai.HAFTA_KUNLARI) == 7)
+# O'ylash darajasi (2026-12-17): suhbat davomidagi qisqa xabar Pro tufayli «high»
+# bo'lib ketardi, holbuki sifat testi «low» da o'lchangan.
+ushlangan.clear()
+
+
+async def davomli_tarix(*a, **k):
+    return [{"role": "user", "content": "futbolka bormi"},
+            {"role": "assistant", "content": "ha bor"}]
+
+ai.safe_get_chat_history = davomli_tarix
+asyncio.run(yig(ai.get_openai_reply(MIJOZ, "qancha", user_id=EGASI, is_pro=True,
+                                    thread_id=-EGASI, biznes_yoriqnoma=yoriq_a)))
+biznes_daraja = ushlangan["reasoning"]["effort"]
+ushlangan.clear()
+asyncio.run(yig(ai.get_openai_reply(MIJOZ, "qancha", user_id=EGASI, is_pro=True,
+                                    tools_enabled=False)))
+check("6b", "mijoz yo'li: o'ylash darajasi «low» dan oshmaydi; oddiy chat o'zgarmagan",
+      biznes_daraja == "low" and ushlangan["reasoning"]["effort"] == "high")
 (ai._open_response_stream, ai.safe_get_chat_history,
  ai.safe_history_summary_message, ai._memory_context) = asl
 
@@ -586,4 +611,35 @@ check(35, "…va'da (fakt emas) yoki «tanlov» qarori — avvalgidek JIM",
       vada_jim and mijozga() == [])
 b._kartochka.clear()
 
-print("\nHammasi o'tdi: 35/35")
+# ── 36-38. «Javob» (reply) qilingan xabar (2026-12-17) ───────────
+# Mijoz eski xabarga reply qilib «shu bormi?» desa, model «shu» nimaligini
+# bilmasdi: so'rovga faqat mijozning o'z matni ketardi.
+holat["model"] = "Atirgul 25 000 so'm."
+egasiniki = NS(text="Qizil atirgul keldi,\nyangi partiya", caption=None, from_user=NS(id=EGASI))
+ishga(xabar("shu bormi?", reply_to_message=egasiniki))
+sorov = next(x[1] for x in q if x[0] == "gpt")
+check(36, "reply: model iqtibosni ko'radi (bir qatorda), tarixga mijozning o'z matni",
+      "«Qizil atirgul keldi, yangi partiya»" in sorov and "sening" in sorov
+      and sorov.endswith("\nshu bormi?") and ("tarix", "shu bormi?", "user") in q)
+
+J = b.javob_konteksti
+ozi = NS(text="kecha so'ragandim", caption=None, from_user=NS(id=MIJOZ))
+rasm = NS(text=None, caption=None, photo=[1], from_user=NS(id=EGASI))
+uzun = NS(text="a" * 900, caption=None, from_user=NS(id=EGASI))
+check(37, "javob_konteksti: reply yo'q — bo'sh; o'ziniki/egasiniki farqlanadi; belgilangan "
+          "parcha ustun; matnsiz rasm — belgi; uzun matn kesiladi",
+      J(xabar("salom")) == ""
+      and "o'zining" in J(xabar("?", reply_to_message=ozi)) and "sening" not in J(xabar("?", reply_to_message=ozi))
+      and "«partiya»" in J(xabar("?", reply_to_message=egasiniki, quote=NS(text="partiya")))
+      and "rasm" in J(xabar("?", reply_to_message=rasm))
+      and len(J(xabar("?", reply_to_message=uzun))) < 420)
+
+ishga(xabar("shu bormi?", reply_to_message=egasiniki),
+      xabar("narxi qancha", reply_to_message=egasiniki), xabar("ertaga kerak"))
+sorov = next(x[1] for x in q if x[0] == "gpt")
+check(38, "ketma-ket ikki xabar bitta xabarga reply — iqtibos BIR marta; replysiz qism o'zgarmaydi",
+      sorov.count("Qizil atirgul keldi") == 1
+      and sorov.endswith("shu bormi?\nnarxi qancha\nertaga kerak")
+      and ("tarix", "shu bormi?\nnarxi qancha\nertaga kerak", "user") in q)
+
+print("\nHammasi o'tdi: 38/38 (+6a, 6b)")

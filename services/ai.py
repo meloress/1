@@ -48,7 +48,7 @@ try:
         TEXT_EMOJI_PACK,
         FILE_IMAGE_MAX_QUERIES, FILE_IMAGE_CANDIDATES, FILE_IMAGE_TIMEOUT,
         FILE_IMAGE_MAX_BYTES, FILE_IMAGE_MAX_SIDE, FILE_IMAGE_JPEG_QUALITY,
-        INTERNAL_TOOL_NAMES,
+        INTERNAL_TOOL_NAMES, BIZNES_EFFORT_TAVAN,
     )
 except ImportError:
     import os
@@ -59,6 +59,7 @@ except ImportError:
     CONCISE_INSTRUCTION = ""
     IMAGE_CAPABILITY_NOTE = ""
     INTERNAL_TOOL_NAMES = {}
+    BIZNES_EFFORT_TAVAN = "low"
     GPT_MODEL = "gpt-4o-mini"
     MODEL_FALLBACKS = []
     REQUEST_TIMEOUT = 60.0
@@ -93,7 +94,7 @@ except ImportError:
 
     def build_request_params(user_text: str = "", force_deep: bool = False,
                              model: Optional[str] = None, is_pro: bool = False,
-                             oldingi=None) -> Dict:
+                             oldingi=None, tavan=None) -> Dict:
         return {"model": model or GPT_MODEL, "max_output_tokens": 1500, "reasoning": {"effort": "low"}}
 
     def pick_reasoning_effort(text: str, force_deep: bool = False, oldingi=None) -> str:
@@ -5420,6 +5421,11 @@ async def _run_image_task(prompt: str, size: str, *, quota,
     )
 
 
+# `datetime.weekday()` tartibida (0 = dushanba) — Business vaqt xabari uchun.
+HAFTA_KUNLARI = ("dushanba", "seshanba", "chorshanba", "payshanba", "juma",
+                 "shanba", "yakshanba")
+
+
 async def get_openai_reply(
     chat_id: int,
     message_text: str,
@@ -5492,8 +5498,12 @@ async def get_openai_reply(
         if biznes:
             # Tool'siz yo'lda "internet_search ishlat" — bajarib bo'lmaydigan
             # buyruq; sana esa ("ertaga olib kelamiz") kerak.
-            time_msg = (f"[TIZIM MA'LUMOTI] Hozir: "
-                        f"{now_tashkent.strftime('%Y-%m-%d %H:%M')} (Toshkent).")
+            # Hafta kuni ANIQ aytiladi (2026-12-17): faqat sanadan model uni o'zi
+            # hisoblardi va «ertaga ishlaysizlarmi» ga 6 tadan 3 tasida adashdi
+            # (`eval_biznes` hafta_dam / hafta_ish) — yopiq kunni «ishlaymiz» dedi.
+            time_msg = (f"[TIZIM MA'LUMOTI] Hozir: {now_tashkent.strftime('%Y-%m-%d')}, "
+                        f"{HAFTA_KUNLARI[now_tashkent.weekday()]}, "
+                        f"{now_tashkent.strftime('%H:%M')} (Toshkent).")
             # AUDIT 5.1: daqiqa aniqligidagi vaqt tarixdan OLDIN tursa keshlanadigan
             # prefiks faqat 848 token (< 1 024 minimum) — amalda 0. Tarixdan keyin
             # qo'yilsa bitta chat ichida instructions + xulosa + tarix keshdan.
@@ -5571,7 +5581,8 @@ async def get_openai_reply(
     oldingi = [m["content"] for m in recent
                if m.get("role") == "user" and isinstance(m.get("content"), str)]
     base_params = build_request_params(user_text=message_text, model=model,
-                                       is_pro=is_pro, oldingi=oldingi)
+                                       is_pro=is_pro, oldingi=oldingi,
+                                       tavan=BIZNES_EFFORT_TAVAN if biznes else None)
     initial_model = base_params.pop("model")
     if biznes and "prompt_cache_key" in base_params:
         # Business prefiksi (`BIZNES_INSTRUCTIONS`) Pro DM prefiksidan boshqa —

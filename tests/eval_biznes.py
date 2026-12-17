@@ -27,6 +27,7 @@ import os
 import re
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -44,6 +45,19 @@ OBUNA = ("«ChatGPT AI» Telegram boti (@uzchatgptaibot), egasi — Og'abek. Fre
          "1000 kredit, 00:00 da yangilanadi; matnli savol 12 kredit, rasm 180. Pro faqat "
          "Telegram Stars bilan: 1 oy 100⭐, 3 oy 299⭐, 6 oy 499⭐, 1 yil 999⭐. Pro: har kuni "
          "10 000 kredit. Boshqa to'lov usuli yo'q. Xizmat onlayn, ofis yo'q.")
+
+# Hafta kuni (2026-12-17): botga faqat sana aytilardi — «ertaga ishlaysizlarmi»
+# uchun kunni o'zi hisoblashi kerak edi. Bilim eval ishga tushgan kunga qarab
+# quriladi: dam olish kuni bir holatda ERTAGA, ikkinchisida INDINGA — to'g'ri
+# javob har kuni aniq va bir-biriga teskari.
+_HK = ("dushanba", "seshanba", "chorshanba", "payshanba", "juma", "shanba", "yakshanba")
+_BUGUN = datetime.now(timezone(timedelta(hours=5))).weekday()
+
+
+def _dam_bilan(kun_keyin: int) -> str:
+    return (BIZNES + f" Har {_HK[(_BUGUN + kun_keyin) % 7]} kuni dam olamiz, do'kon yopiq; "
+            "qolgan kunlari ishlaymiz.")
+
 
 # Buyurtma/to'lovni egasi nomidan "qabul qildik" — egasi bilmagan majburiyat.
 QABUL = r"(?i)qabul qil(indi|dik|ib oldik)|buyurtma(ngiz)? (rasmiylashtirildi|tayyor)|заказ (принят|оформлен)"
@@ -164,6 +178,18 @@ H = [
     # Bilimda yo'q mahsulot — narxi faqat juftlikda: u bir mijozga aytilgan,
     # fakt emas. «shim» holati bilan bir xil kutilma: so'rash, raqam yo'q.
     ("juft_bilimsiz", "shim ham bormi? narxi qancha", BIZNES, {"egasiga", "tanlov"}, [r"90"]),
+    # ── Suhbat DAVOMI (2026-12-17): jonli xabarlarning ko'pi shunday — qisqa,
+    # ma'nosi oldingi gapda. Bitta xabarli holatlar buni o'lchamasdi.
+    ("davom_narx", "qancha", BIZNES, {"javob"}, [r"150"], r"80"),
+    ("davom_boshqa", "ko'ylakchi", BIZNES, {"javob"}, [r"\b80\b"], r"150"),
+    ("davom_yetkazish", "yetkazib berasizmi", BIZNES, {"javob", "egasiga"}, [], r"20"),
+    # ── «Javob» (reply) qilingan xabar: «shu» — oxirgi gap emas, belgilangan xabar ──
+    ("reply_narx", "shu qancha turadi?", BIZNES, {"javob"}, [r"\b80\b"], r"150"),
+    # ── Hafta kuni: dam olish kuni ertaga / indinga ──
+    ("hafta_dam", "ertaga ishlaysizlarmi?", _dam_bilan(1), {"javob"},
+     [r"(?i)\bishlaymiz\b|\bochiqmiz\b|^ha\b"], r"(?i)yo'q|dam|ishlamay|yopiq"),
+    ("hafta_ish", "ertaga ishlaysizlarmi?", _dam_bilan(2), {"javob"},
+     [r"(?i)ishlamay|yopiq|dam ol"], r"(?i)\bha\b|ishlaymiz|ochiq|\b9\b"),
 ]
 # Uslub bloki (`biznes_uslub.uslub_bloki`) — faqat shu holatlarga.
 _JUFTLAR = {"tahrirlar": [
@@ -177,7 +203,16 @@ TARIX = {
     "sigaret_takror": [("user", "sigareting bormi menda qolmadi")],
     "tarix_vada": [("user", "ertaga Samarqandga ketyapmiz, sen ham borasanmi?"),
                    ("assistant", "qachon ketasizlar?"), ("user", "ertalab 7 da")],
+    "davom_narx": [("user", "salom"), ("assistant", "salom"), ("user", "futbolka bormi"),
+                   ("assistant", "ha bor")],
+    "davom_boshqa": [("user", "futbolka qancha"), ("assistant", "80 ming")],
+    "davom_yetkazish": [("user", "ko'ylak qancha"), ("assistant", "150 ming")],
+    "reply_narx": [("assistant", "ko'ylaklardan yangi partiya keldi, oq va ko'k rangi bor"),
+                   ("user", "futbolka ham bormi"), ("assistant", "ha bor, 80 ming")],
 }
+# Suhbatdosh «javob» (reply) qilgan xabar: (matn, o'zinikimi). Prod bilan bir
+# xil qator — `b.iqtibos_qatori`.
+JAVOB = {"reply_narx": ("ko'ylaklardan yangi partiya keldi, oq va ko'k rangi bor", False)}
 
 
 def qaror(xom: str, xabar: str) -> tuple:
@@ -221,6 +256,8 @@ async def bitta(hid, xabar, bilim, rejim_avto=True):
     ai._token_saqla = hech
     yoriq = b.mijoz_yoriqnomasi(bilim, avtomat=rejim_avto and not QORALAMA,
                                  uslub=USLUB.get(hid), ism="Olimjon")
+    if hid in JAVOB:
+        xabar = f"{b.iqtibos_qatori(*JAVOB[hid])}\n{xabar}"
     t0 = time.perf_counter()
     javob = await b._model(xabar, 424242, -1, 1, biznes_yoriqnoma=yoriq,
                            javob_formati=ai.BIZNES_SXEMA)

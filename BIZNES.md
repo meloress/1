@@ -114,8 +114,9 @@ savoli → javob; neytral gap birinchi shaxsda, savolsiz, egasining ismisiz. Nar
 
 ## Tejash (AUDIT oxirgi bandlari, 2026-09-26)
 
-- **Debounce 3 s** (`BIZNES_MERGE_WAIT`, DM'niki 1,5 s): "salom" / "narxi?" / "futbolka"
+- **Debounce 10 s** (`BIZNES_MERGE_WAIT`, DM'niki 1,5 s): "salom" / "narxi?" / "futbolka"
   bitta so'rov. Testlar `b.BIZNES_MERGE_WAIT` ni kichraytiradi (`TEXT_MERGE_WAIT` emas).
+  2026-12-17 gacha 3 s edi — pastdagi «Javob sifati» o'lchovi.
 - **Model muddati 60 s** (`BIZNES_MODEL_TIMEOUT`): osilgan model chat qulfini 180 s
   ushlardi. Muddat — oddiy xato: ball qaytadi, egasiga "javob kechikdi".
 - **"rahmat" / 👍 — Yordamchida qoralama yo'q** (`faqat_rahmatmi`). ⛔️ "ha", "ok", "mayli"
@@ -125,6 +126,41 @@ savoli → javob; neytral gap birinchi shaxsda, savolsiz, egasining ismisiz. Nar
 - **Kartoteka fonda**, ism o'zgarmasa 10 daqiqada bir.
 - ATAYLAB qilinmadi: tarix oynasini qisqartirish (5.3) va "egasi faol — qoralama yo'q"
   (4.5) — ikkalasi ham aniqlikni tokenga almashtiradi. `AUDIT.md` jadvali.
+
+## Javob sifati (2026-12-17, jonli log o'lchovi)
+
+Olti kunlik `OLCHOV` / `[TOKEN]` logi (`railway logs <deployment> -n 5000 --json --filter …`):
+bitta avtojavob ~5 760 token kirish va ~216 chiqish; chiqish (o'ylash + javob) umumiy sarfning
+~4% i. Ya'ni sifat «o'ylash»dan emas, modelga NIMA berilishidan keladi, token esa kirishdan
+tejaladi. Besh qoida, har biri o'lchovdan:
+
+- **«Javob» (reply) qilingan xabar modelga boradi** (`javob_konteksti` → `_sorov`). Mijoz eski
+  xabarga reply qilib «shu qancha?» desa, so'rovga faqat uning o'z matni ketardi va model
+  «shu» ni suhbatdagi oxirgi gap deb o'qirdi (`eval_biznes` `reply_narx`). ⛔️ Iqtibos FAQAT
+  model so'roviga qo'shiladi: tarix, egasining kartochkasi, juftlik va alifbo aniqlash
+  mijozning o'z matnidan (`parts`) — egasining kirill xabari lotin savolni «kirill» qilib
+  qo'ymasin. Belgilangan parcha (`quote`) butun xabardan ustun; matnsiz media — faqat turi
+  (bot egasining rasmini ko'rmaydi). Instagram'da reply yo'q.
+- **Debounce 3 → 10 s.** Kutishi «yo'q» egada 406 to'plamning 93% i bitta xabardan iborat edi
+  va 44% i oldingisidan 20 s ichida kelgan: bot gapning yarmiga javob berardi, har bo'lak
+  alohida so'rov. Kutishi 30 s egada bunday holat nol. ⛔️ `BIZNES_KUTISH_VARIANT` ning eng
+  kichik noldan farqli qiymati debounce'dan uzun qolishi shart (`test_biznes_tejash.py` 9).
+- **O'ylash darajasi `low` dan oshmaydi** (`BIZNES_EFFORT_TAVAN`). Umumiy tanlov suhbat
+  davomidagi har qisqa xabarni bir pog'ona ko'taradi va Pro uni `high` qiladi; mijoz
+  xabarlarining deyarli hammasi qisqa, `eval_biznes` esa bitta xabarli holatlarda — `low` da
+  o'lchangan. Jonli bot testdan o'tmagan sozlamada ishlardi. Daraja o'zgargan 10 holat `low`
+  da 30/30. Salomlashuvning `none` i joyida.
+- **Vaqt xabarida hafta kuni** (`ai.HAFTA_KUNLARI`). Faqat sanadan model kunni o'zi hisoblardi:
+  «ertaga ishlaysizlarmi» ga 6 tadan 3 tasida adashdi — yopiq kunni «ishlaymiz» dedi
+  (`hafta_dam` / `hafta_ish`: 3/6 → 19/20; qolgan bitta xato — yana «ishlaymiz»). Bilim eval
+  ishga tushgan kunga qarab quriladi. To'liq to'plam shu o'zgarishlar bilan: 68/69, `eval_tabiiy`
+  namunasi (4 holat) 9.2 / 9.5.
+- **Tavsif bor bo'lsa — 10 namuna** (`BIZNES_NAMUNA_TAVSIFLI`, `uslub_bloki`). 25 namuna har
+  javobda 590–1 900 token edi; tavsif o'sha namunalardan yozilgan va `eval_tabiiy` (9.5)
+  aynan 10 namuna bilan o'lchangan. Tavsifsiz (yangi ega) — avvalgidek 25.
+
+Qilinmadi: Bilim hajmi (4 000 belgi, ~1 900 tokengacha) — egasining matni; tarix oynasi —
+yuqoridagi 5.3 sababi. Pauza (xabarlarning 87% i shu sabab javobsiz) — egasining sozlamasi.
 
 ## Uzatishdan keyin jim qolmaslik (2026-09-26)
 

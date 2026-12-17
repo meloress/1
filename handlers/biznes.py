@@ -1092,6 +1092,58 @@ def mijoz_yoriqnomasi(bilim: str, avtomat: bool = False,
     )
 
 
+# ── «Javob» (reply) qilingan xabar ──────────────────────────────────
+# Mijoz eski xabarga reply qilib «shu bormi?» desa, «shu» qaysi xabarligi
+# faqat `reply_to_message` da. Ilgari so'rovga mijozning o'z matnigina ketar
+# va model «shu» ni suhbatdagi OXIRGI gap deb o'qirdi (`eval_biznes`
+# reply_narx, 2026-12-17).
+# ⚠️ Iqtibos FAQAT model so'roviga qo'shiladi (`_sorov`). Tarix, egasining
+# kartochkasi, juftlik va alifbo aniqlash mijozning O'Z matnidan (`parts`):
+# egasining kirill xabari mijozning lotin savolini «kirill» qilib qo'ymasin.
+_IQTIBOS_BELGI = 300
+_MEDIA_NOMI = (("photo", "rasm"), ("video", "video"), ("voice", "ovozli xabar"),
+               ("video_note", "video xabar"), ("document", "hujjat"), ("sticker", "stiker"))
+
+
+def iqtibos_qatori(matn: str, ozi: bool) -> str:
+    """Model so'rovidagi bitta qator. Sof — `eval_biznes` ham shuni ishlatadi.
+    «sening» — model egasining O'ZI (`BIZNES_INSTRUCTIONS`), bot yuborgani ham shu."""
+    matn = " ".join((matn or "").split())[:_IQTIBOS_BELGI]
+    kimniki = "o'zining shu xabariga" if ozi else "sening shu xabaringga"
+    return f"[Suhbatdosh {kimniki} javob qilib yozmoqda: «{matn}»]"
+
+
+def javob_konteksti(message) -> str:
+    """Suhbatdosh «javob» (reply) qilgan xabar — bitta qator; reply yo'q bo'lsa "".
+    Belgilangan parcha (`quote`) butun xabardan ustun; matnsiz media — faqat turi."""
+    r = getattr(message, "reply_to_message", None)
+    if r is None:
+        return ""
+    matn = (getattr(getattr(message, "quote", None), "text", None)
+            or getattr(r, "text", None) or getattr(r, "caption", None)
+            or next((f"({nom}, matnsiz)" for maydon, nom in _MEDIA_NOMI
+                     if getattr(r, maydon, None)), ""))
+    if not matn:
+        return ""
+    kim = getattr(r, "from_user", None)
+    return iqtibos_qatori(matn, ozi=bool(kim) and kim.id == message.chat.id)
+
+
+def _sorov(buf: dict) -> str:
+    """Modelga ketadigan matn: har qism oldida — u «javob» qilingan xabar.
+    Ketma-ket qismlar bitta xabarga reply bo'lsa, iqtibos bir marta."""
+    kont, qator, oldingi = buf.get("kontekst") or [], [], ""
+    for i, q in enumerate(buf["parts"]):
+        if not q:
+            continue
+        k = kont[i] if i < len(kont) else ""
+        if k and k != oldingi:
+            qator.append(k)
+        oldingi = k or oldingi
+        qator.append(q)
+    return "\n".join(qator)
+
+
 # ── Debounce: mavjud bufer, kalit (mijoz chati, -egasi) ──────────────
 # Telegram uzun xabarni bo'ladi, mijoz esa ketma-ket 2-3 qisqa xabar
 # yozadi — har biriga alohida loyiha egasini ko'mib yuborardi.
@@ -1113,6 +1165,8 @@ async def _navbatga(message: Message, matn, thread: int) -> None:
             eski.cancel()
         buf["parts"].append(asyncio.create_task(matn) if asyncio.iscoroutine(matn)
                             else matn)
+        # `parts` bilan bir tartibda: har qismning «javob» qilingan xabari (yoki "").
+        buf.setdefault("kontekst", []).append(javob_konteksti(message))
         buf["last_message"] = message
         buf["timer_task"] = asyncio.create_task(_kechiktir(kalit))
 
@@ -1218,9 +1272,10 @@ async def _loyiha(buf: dict) -> None:
     egasi, dm = ul["owner_id"], ul["owner_chat"]
     olchov.qosh(egasi=egasi)
     thread = biznes_thread(egasi)
+    sorov = _sorov(buf)
     if ul["rejim"] == "avtomat":
         olchov.qosh(natija="avtomatga")
-        await _avtojavob(message, matn, ul)
+        await _avtojavob(message, matn, ul, sorov)
         return
 
     async with _loyiha_qulf.setdefault((chat_id, thread), asyncio.Lock()):
@@ -1263,7 +1318,7 @@ async def _loyiha(buf: dict) -> None:
             bilim, uslub = await asyncio.gather(database.biznes_bilim_ol(egasi),
                                                 biznes_uslub.uslub_ol(egasi))
             olchov.belgi("bilim_uslub")
-            loyiha = await _model(matn, chat_id, thread, egasi,
+            loyiha = await _model(sorov, chat_id, thread, egasi,
                                   biznes_yoriqnoma=mijoz_yoriqnomasi(bilim, uslub=uslub),
                                   javob_formati=BIZNES_SXEMA)
         except Exception as e:
@@ -1575,7 +1630,9 @@ async def _xato_egasiga(egasi: int, dm: int, xato, qoralama: bool = False) -> No
 
 
 @olchov.oqim("avtojavob")
-async def _avtojavob(message: Message, matn: str, ul: dict) -> None:
+async def _avtojavob(message: Message, matn: str, ul: dict, sorov: str | None = None) -> None:
+    """`sorov` — modelga ketadigan matn (`matn` + reply iqtibosi, `_sorov`);
+    tarix, kartochka va alifbo — `matn` dan."""
     chat_id = message.chat.id
     conn_id = message.business_connection_id
     egasi, dm = ul["owner_id"], ul["owner_chat"]
@@ -1629,7 +1686,7 @@ async def _avtojavob(message: Message, matn: str, ul: dict) -> None:
                                       ism=await _egasi_ismi(egasi, dm))
             # Rasm ham shu yerga MATN bo'lib keladi (`biznes_media`) — javob
             # modeli bitta, eval'dan o'tgan yo'l.
-            javob = await _model(matn, chat_id, thread, egasi, biznes_yoriqnoma=yoriq,
+            javob = await _model(sorov or matn, chat_id, thread, egasi, biznes_yoriqnoma=yoriq,
                                  javob_formati=BIZNES_SXEMA)
         except Exception as e:
             olchov.belgi("model")

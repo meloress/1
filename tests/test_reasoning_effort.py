@@ -67,4 +67,25 @@ assert build_request_params("ha", oldingi=["Toshkent?"])["reasoning"]["effort"] 
 assert build_request_params("ha")["reasoning"]["effort"] == "low"
 print("[10] build_request_params OK")
 
-print("\nHammasi o'tdi: 10/10")
+# [11] Kalit so'z SO'Z BOSHIDAN qidiriladi (2026-12-17). Ilgari satr ichidan
+# qidirilardi: «bugun» ichida "bug", «kapital» va «terapiya» ichida "api",
+# «masalan» ichida "masala" topilib, oddiy savol chuqur o'ylanar va
+# foydalanuvchidan qimmat ball yechilardi (`message_cost`).
+for t in ("bugun havo qanday", "bugungi yangiliklar", "masalan qanaqa", "kapital nima",
+          "terapiya haqida ayt", "ehtimol ertaga boraman", "Buxoroda nima ko'rsa bo'ladi"):
+    assert p(t) == "low", (t, p(t))
+for t in ("kodimda bug bor", "bugni tuzat", "masalani yech", "bu masala qiyin", "kodni tushuntir",
+          "API orqali ulash", "apini sozla", "ehtimollikni hisobla", "limitini top",
+          "sql so'rov yoz", "ошибка в коде", "debug qil"):
+    assert p(t) == "medium", (t, p(t))
+print("[11] kalit so'z so'z boshidan: «bugun», «masalan», «kapital» aldamaydi OK")
+
+# [12] Tavan (Business mijoz yo'li): daraja undan oshmaydi, pastdagisi o'zgarmaydi
+assert build_request_params("qancha", is_pro=True, oldingi=["futbolka bormi"],
+                            tavan="low")["reasoning"]["effort"] == "low"
+assert build_request_params("qancha", is_pro=True,
+                            oldingi=["futbolka bormi"])["reasoning"]["effort"] == "high"
+assert build_request_params("rahmat", is_pro=True, tavan="low")["reasoning"]["effort"] == "none"
+print("[12] tavan: Business «low» dan oshmaydi, salomlashuv «none» qoladi OK")
+
+print("\nHammasi o'tdi: 12/12")

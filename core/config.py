@@ -636,7 +636,9 @@ _DARAJALAR = ("none", "low", "medium", "high")
 _COMPLEX_KEYWORDS = (
     # matematika / fanlar
     "hisobla", "yech", "tenglama", "integral", "hosila", "limit", "matritsa",
-    "isbotla", "formula", "masala", "funksiya", "ehtimol",
+    "isbotla", "formula", "masala", "funksiya",
+    # «ehtimol» EMAS: kundalik gapda u «balki» («ehtimol ertaga boraman»).
+    "ehtimolli",
     "реши", "вычисли", "уравнение", "интеграл", "производная", "докажи",
     "solve", "calculate", "prove", "equation", "derivative", "integral", "theorem",
     # kod / muhandislik
@@ -646,6 +648,16 @@ _COMPLEX_KEYWORDS = (
     # tahlil
     "tahlil", "анализ", "analyze", "solishtir", "сравни", "compare", "strategiya",
 )
+# ⛔️ SO'Z BOSHIDAN, satr ichidan emas (2026-12-17). `kw in lowered` «bugun»
+# ichidan "bug", «kapital» / «terapiya» ichidan "api", «masalan» ichidan
+# "masala" ni topardi: «bugun havo qanday» chuqur o'ylanar va foydalanuvchidan
+# qimmat ball (`message_cost`) yechilardi. Qo'shimchali shakllar («kodni»,
+# «masalani», «bugni») so'z boshi bilan baribir tutiladi. Ikki istisno —
+# o'zagi mos, ma'nosi boshqa kundalik so'zlar: «bugun…», «masalan».
+_KALIT_ISTISNO = {"bug": r"bug(?!un)", "masala": r"masala(?!n\b)"}
+_COMPLEX_RE = re.compile(
+    r"(?<![^\W_])(?:" + "|".join(_KALIT_ISTISNO.get(k, re.escape(k))
+                                 for k in _COMPLEX_KEYWORDS) + ")")
 
 
 def upgrade_effort_for_pro(effort: str) -> str:
@@ -673,7 +685,7 @@ def _matn_darajasi(text: str) -> str:
     if len(stripped) <= 40 and sozlar and all(s in _SALOM_SOZLAR for s in sozlar):
         return REASONING_EFFORT_SIMPLE
 
-    if any(kw in lowered for kw in _COMPLEX_KEYWORDS):
+    if _COMPLEX_RE.search(lowered):
         return REASONING_EFFORT_COMPLEX
 
     # Uzun, batafsil savol — odatda jiddiy javob talab qiladi.
@@ -726,6 +738,7 @@ def build_request_params(
     model: Optional[str] = None,
     is_pro: bool = False,
     oldingi: Optional[List[str]] = None,
+    tavan: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Tayyor kwargs qaytaradi — to'g'ridan-to'g'ri client'ga uzatish mumkin.
 
@@ -741,6 +754,10 @@ def build_request_params(
     effort = pick_reasoning_effort(user_text, force_deep=force_deep, oldingi=oldingi)
     if is_pro:
         effort = upgrade_effort_for_pro(effort)
+    # Tavan (Business mijoz yo'li, `BIZNES_EFFORT_TAVAN`): faqat PASAYTIRADI —
+    # salomlashuvning «none»i joyida qoladi.
+    if tavan and _DARAJALAR.index(effort) > _DARAJALAR.index(tavan):
+        effort = tavan
     # ⚠️ HOZIR IKKALASI HAM `gpt-5.6-luna` — ya'ni tarif model tanlashga
     # ta'sir qilmaydi, farq faqat reasoning darajasida (yuqoridagi
     # upgrade_effort_for_pro). Ajratish mexanizmi shu yerda tayyor turibdi:
@@ -957,7 +974,22 @@ BIZNES_PAUZA_VARIANT = (0, 1, 2, 3, 5, 8, 12, 24)
 # 2-3 qisqa xabarini ("salom" / "narxi qancha" / "futbolka") bo'lib
 # yuborardi: har biriga alohida javob va to'lov, avtomatda esa birinchi
 # xabarga savolni ko'rmasdan javob. Odam baribir bir necha soniyada javob beradi.
-BIZNES_MERGE_WAIT = 3.0
+#
+# ⚠️ 3 s YETMADI (2026-12-17, jonli log, 6 kun): kutishi «yo'q» egada 406
+# to'plamning 93% i bitta xabardan iborat edi va 44% i oldingisidan 20 s
+# ichida, 28% i 10 s ichida kelgan — mijoz gapini tugatmasdan bot yarmiga
+# javob berardi, har bo'lak alohida ~5 800 token. Kutishi 30 s egada bunday
+# holat nol. 10 s: javob 7 s kechikadi (odam ham 3 soniyada javob yozmaydi).
+# «Kutish vaqti»ning eng kichik qiymati (15) bundan uzun qolishi shart.
+BIZNES_MERGE_WAIT = 10.0
+# Mijoz yo'lida (`biznes_yoriqnoma`) o'ylash darajasining tavani. Umumiy tanlov
+# (`pick_reasoning_effort`) suhbat davomidagi har qisqa xabarni bir pog'ona
+# ko'taradi va Pro uni «high» qiladi — DM'da «ha» / «noto'g'ri» uchun to'g'ri,
+# lekin mijoz xabarlarining deyarli hammasi qisqa. Sifat testi (`eval_biznes`,
+# 125/126) esa bitta xabarli holatlarda, ya'ni «low» da o'lchangan: jonli bot
+# testdan o'tmagan sozlamada ishlardi. Davomli holatlar «low» da qayta
+# o'lchandi (`davom_*`, `tarix_vada`, 2026-12-17).
+BIZNES_EFFORT_TAVAN = "low"
 # Bitta qoralama/avtojavob uchun model muddati (AUDIT 7.5). Tool'siz bir
 # raund odatda 2-8 s; `STREAM_IDLE_TIMEOUT` (180 s) esa chat qulfini
 # ushlab turib, shu chatning keyingi xabarlarini kutkazardi.
@@ -1009,6 +1041,11 @@ BIZNES_LOYIHA_TTL_SOAT = 24
 BIZNES_NAMUNA_MAX = 200
 BIZNES_NAMUNA_KORSAT = 25
 BIZNES_TAHRIR_KORSAT = 5
+# Uslub tavsifi O'RGANILGAN bo'lsa (10+ namunadan) — modelga shuncha eng yangi
+# namuna yetadi: tavsif o'sha namunalardan yozilgan, 25 tasi esa HAR javobda
+# 590–1 900 token edi. Tabiiylik testi (`eval_tabiiy`, hakam 9.5) ham aynan
+# 10 namuna bilan o'lchangan. Tavsifsiz (yangi ega) — avvalgidek KORSAT ta.
+BIZNES_NAMUNA_TAVSIFLI = 10
 # Egasi qoralamani chetlab o'zi yozgan javob juftlikka necha so'zdan boshlab
 # tushadi: «ok», «hozir», «bir daqiqa» — javob emas (database.egasi_javobi_juftmi).
 BIZNES_JUFT_MIN_SOZ = 3

@@ -401,4 +401,15 @@ hisobot_sql = db_kod.split("AS tahrirsiz", 1)[1][:200]
 check(24, "uslub `egasi_yozdi` juftliklarini o'qiydi, hisobot «tahrirsiz» ularni sanamaydi",
       "'egasi_yozdi'" in uslub_sql and "egasi_yozdi" not in hisobot_sql)
 
-print("\nHammasi o'tdi: 24/24")
+# ── 25. Tavsif bor bo'lsa — namunalar kamroq (2026-12-17 o'lchovi) ──
+# Har javobga 25 namuna ketardi (590–1 900 token), holbuki tavsif ulardan
+# o'rganilgan va tabiiylik testi (`eval_tabiiy`) aynan 10 namuna bilan o'lchangan.
+yigirma_besh = [f"namuna-{i:02}" for i in range(25)]
+tavsifli = u.uslub_bloki({"uslub": "qisqa yozadi", "namunalar": yigirma_besh})
+tavsifsiz = u.uslub_bloki({"namunalar": yigirma_besh})
+check(25, "tavsif bor — oxirgi 10 namuna (eng yangilari); tavsifsiz — hammasi",
+      tavsifli.count("- namuna-") == 10 and "namuna-24" in tavsifli
+      and "namuna-15" in tavsifli and "namuna-14" not in tavsifli
+      and tavsifsiz.count("- namuna-") == 25)
+
+print("\nHammasi o'tdi: 25/25")

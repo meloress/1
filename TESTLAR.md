@@ -203,7 +203,9 @@ Some are structural guards rather than feature tests, and they earn their keep o
 - `test_reasoning_effort.py` — `none` (no thinking) only when the **whole** message is a
   greeting/thanks; "hisobla 17*23", "noto'g'ri javob berding", "ha" used to get `none` by
   prefix. A short message after earlier turns is one level above the previous questions
-  (cap `medium`, Pro lifts it) — no word list decides "yes" vs "you're wrong".
+  (cap `medium`, Pro lifts it) — no word list decides "yes" vs "you're wrong". Check 11: a
+  "complex" keyword matches at a word start only — «bugun», «masalan», «kapital» stay `low`
+  while «bugni», «masalani», «apini» stay `medium`; check 12: `tavan=` only lowers.
 - `test_stars_solishtir.py` — the daily Stars reconciliation reads **Telegram's own**
   transaction list (both bots), not our table: a payment missing from `star_payments` is
   sent to the superadmin. The window is stored in `bot_settings.stars_tekshirildi`, so
@@ -506,3 +508,20 @@ whose whole body is a docstring still parses.
   `test_biznes_tozalash.py` 10 — an empty clean-up is not logged at INFO.
 - `eval_eslatma.py` — live, not a unit test: the mini model's reminder text (6/6 on
   2026-12-17).
+
+## Business answer quality (2026-12-17, from six days of live logs)
+
+- `test_biznes_avtomat.py` 6a — the customer path's time message names today's weekday;
+  6b — a short follow-up there is capped at `low` while the same message in a DM is still
+  `high` for Pro. 36-38 — the message a customer **replied to** reaches the model as one
+  line (`javob_konteksti`), history keeps the customer's own text, a `quote` wins over the
+  whole message, and two parts replying to the same message quote it once.
+  `test_biznes_yordamchi.py` 26 — the same on the draft path: the stored draft row and
+  history carry no quote.
+- `test_biznes_tejash.py` 9 — the debounce is at least 10 s and shorter than the smallest
+  non-zero «Kutish vaqti» value; at 3 s 44% of customer batches were fragments.
+- `test_biznes_uslub.py` 25 — with a learned description only the newest 10 samples go
+  into the prompt; without one, all 25.
+- `eval_biznes.py` `davom_*` (elliptical follow-ups), `reply_narx`, `hafta_dam` /
+  `hafta_ish` (Knowledge is built from the run date, so the right answers are opposite and
+  fixed on any day) — live, not unit tests.

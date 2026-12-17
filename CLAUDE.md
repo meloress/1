@@ -85,7 +85,8 @@ multi-turn «ha» / «noto'g'ri» and 2 adult-topic no-refusal cases, 2026-11-05
 too-narrow regex, since widened; the 2 `fayl_*` cases added 2026-12-11 run the real
 sandbox locally: **6/6** with `--takror 3`, the code before the fix 3/4), `eval_biznes.py` **125/126** with
 `--takror 2` (63 cases incl. 3 `juft_*` owner-pair cases; the miss is `tashqi_shaxsiy`, 4/5
-on retry, 2026-10-28), `eval_bilim.py` **0 wrong, 20/21** with `--takror 3` (15 pairs incl. 4 avtomat-handoff ones, 2026-10-30),
+on retry, 2026-10-28; **68/69** with `--takror 1` on 2026-12-17 after 6 cases were added —
+follow-ups, a replied-to message, the weekday; the miss is `hafta_dam`, 9/10 on retry), `eval_bilim.py` **0 wrong, 20/21** with `--takror 3` (15 pairs incl. 4 avtomat-handoff ones, 2026-10-30),
 `eval_tabiiy.py` judge **9.5 / 9.5** (without / with owner style) and 0/64 "bot tells"
 (2026-10-15), Navbatchi `eval_navbat.py` **48/48** with `--takror 2` (incl. 4 `birmarta` one-off-task
 cases, 2026-12-08) and `eval_navbat_tabiiy.py` judge
@@ -237,6 +238,9 @@ touching its code — the one-liner tells you *that* something breaks silently, 
 - **Script** — a Latin question gets a Latin answer: `messages._alifbo()` converts Uzbek
   Cyrillic in code, because the prompt rule did not hold. A Russian quote and «kirillda yoz» are
   left alone.
+- **Reasoning effort** — `pick_reasoning_effort` reads the conversation; its "complex"
+  keywords match at a **word start** (`_COMPLEX_RE`): «bugun» is not "bug", «kapital» is not
+  "api". The level also sets the points price (`message_cost`).
 - **Tool names / model list** — `INTERNAL_TOOL_NAMES` lists every tool, doors included;
   `GPT_MODEL`/fallbacks stay on OpenAI's free list (`test_free_models.py`).
 - **Prompt** — per-user text never goes into `instructions` (kills the cache for everyone);
@@ -353,6 +357,12 @@ owner-style learning) and the planned next work. The rules that break silently:
   to the owner's knowledge by itself — «Bilimga qo'shaymi?» only proposes, and
   `fakt_takliflari()` rejects in code what the model gets wrong (`eval_bilim` 7 → 0).
 
+- Answer quality (2026-12-17, measured on live logs — `BIZNES.md` «Javob sifati»): the
+  message a customer **replied to** goes into the model request only (`_sorov`), never into
+  history or the script check; the debounce is 10 s (at 3 s 44% of batches were fragments);
+  the customer path's reasoning is capped at `low` (`BIZNES_EFFORT_TAVAN` — the level the
+  eval was measured at); the time message names the weekday (without it «ertaga
+  ishlaysizlarmi» was wrong 3/6); with a learned style description only 10 samples are sent.
 - `biznes_kimdan()` is the single loop guard and checks `sender_business_bot` **first**.
 - History is keyed `(customer_chat_id, -owner_id)`; the DM queue wake-up skips negative keys.
 - `biznes_yoriqnoma=` forces tools off, skips the owner's memory, and swaps `instructions`
