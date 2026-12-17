@@ -49,4 +49,34 @@ check(10, "noma'lum til -> .txt",
       _extract_long_code("```qwerty\n" + "a\n" * (LONG_CODE_LINES + 2) + "```")[1][0][0]
       == "kod_1.txt")
 
-print("\nHammasi o'tdi: 10/10")
+# ── Ro'yxat ICHIDAGI (chekinishli) kod bloki ───────────────────
+# Model qadamli ko'rsatmada kodni band ostiga 3 bo'shliq bilan suradi. Yopuvchi
+# ``` qator boshida turmagani uchun u YOPILMAS, keyingi blokning OCHUVCHISI bilan
+# juftlashardi: qadam matni <pre> ichiga tushar, haqiqiy kod esa oddiy matn
+# bo'lib, oxirida yetim ``` qolardi.
+qadamli = ("1. O'rnating:\n   ```bash\n   pip install x\n   ```\n"
+           "2. Keyin yozing:\n```python\nprint(1)\n```\nTamom.")
+out = build_rich_markdown(qadamli)
+check(11, "chekinishli blok o'z yopuvchisi bilan juftlashadi, matn <pre> ga tushmaydi",
+      out.count("<pre>") == 2 and "```" not in out
+      and "Keyin yozing" not in "".join(b.split("</pre>")[0] for b in out.split("<pre>")[1:]))
+check(12, "ikkala kod ham o'z blokida", "pip install x</code></pre>" in out
+      and "print(1)</code></pre>" in out)
+
+# Xuddi shu shakl uzun matn bilan: javobning O'ZI «kod_1.sh» fayli bo'lib ketardi.
+oraliq = "\n".join(f"{i}-qadam: shuni bajaring." for i in range(LONG_CODE_LINES + 5))
+matn2, fayl2 = _extract_long_code(
+    "1. Kod:\n   ```bash\n   ls\n   ```\n" + oraliq + "\n```python\nprint(1)\n```")
+check(13, "ikki qisqa blok orasidagi uzun MATN faylga aylanmaydi",
+      fayl2 == [] and "3-qadam" in matn2)
+
+# Hammasi chekinishli uzun blok ham ajratiladi; til nomidan keyingi bo'shliq va `c#`.
+ichki_uzun = "1. Mana:\n   ```python\n" + "\n".join(
+    f"   x{i} = {i}" for i in range(LONG_CODE_LINES + 5)) + "\n   ```\n"
+check(14, "chekinishli uzun kod ham fayl bo'lib chiqadi",
+      len(_extract_long_code(ichki_uzun)[1]) == 1)
+check(15, "til nomidan keyin bo'shliq / `c#` — blok baribir taniladi",
+      "<pre>" in code_fences_to_html("```python \nx = 1\n```")
+      and "<pre>" in code_fences_to_html("```c#\nint x;\n```"))
+
+print("\nHammasi o'tdi: 15/15")

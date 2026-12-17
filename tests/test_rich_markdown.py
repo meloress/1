@@ -318,6 +318,16 @@ def test_valyuta_jadvalni_buzmaydi():
     assert out.count("$") == 3, out
     print("[24] narx belgisi qatordan oshib ketmaydi OK")
 
+    # Uchinchi sabab: BIR QATORDA ikki narx. `$5-$10` da birinchi `$` ochib,
+    # ikkinchisi yopardi va «5-» kursiv formula bo'lib, `$` lar yo'qolardi.
+    # Raqamga TEGIB turgan `$` — narx: formulada `5$…` yoki `…$10` bo'lmaydi.
+    for narx in ("Narxi $5-$10 atrofida.", "Narxi 5$-10$ atrofida.",
+                 "Kurs: 100$/200$ bo'ladi.", "Tariflar: ($5) va ($7).",
+                 "1$=12800 so'm, 100$=1280000 so'm."):
+        out = build_rich_markdown(narx)
+        assert "<tg-math>" not in out and out.count("$") == 2, f"{narx} -> {out}"
+    print("[24a] bir qatordagi ikki narx formulaga aylanmaydi OK")
+
 
 def test_matematika_hamon_ishlaydi():
     """Tuzatish foydali xususiyatni o'ldirmagan bo'lishi kerak.

@@ -485,7 +485,11 @@ MAX_PLAIN_CHARS = 4000
 RICH_MEDIA_TIMEOUT = 60.0
 
 
-_MD_LINK_RE = re.compile(r"\[[^\]\n]*\]\([^)\s]*\)?")
+# ⚠️ Yorliq uzunligi CHEKLANGAN ({0,300}). Cheksiz `*` bilan yopilmagan `[`
+# lardan iborat bitta qatorda har `[` qator oxirigacha yugurardi (kvadratik):
+# 30 000 belgida 10 soniya — va bu vaqtda bot HAMMA uchun qotib turardi
+# (regex event loop ichida ishlaydi). Haqiqiy havola yorlig'i bunchalik uzun emas.
+_MD_LINK_RE = re.compile(r"\[[^\]\n]{0,300}\]\([^)\s]*\)?")
 # Izoh (footnote): `[^1]` — havola, `[^1]: ...` — ta'rif. Ta'rif qator
 # boshida turadi, shuning uchun havola naqshi `:` ni istisno qiladi.
 _FOOTNOTE_REF_RE = re.compile(r"\[\^([^\]\s]+)\](?!:)")
@@ -555,9 +559,12 @@ def _split_for_telegram(text: str, limit: int = MAX_PLAIN_CHARS) -> list[str]:
     rest = text
     while len(rest) > limit:
         window = rest[:limit]
-        cut = max(window.rfind("\n\n"), window.rfind("\n"), window.rfind(" "))
-        if cut < limit // 2:          # mos chegara yo'q — qattiq kesamiz
-            cut = limit
+        # Tartib bilan: bo'sh qator → qator → bo'sh joy (yuqoridagi izoh). Ilgari
+        # `max()` edi — u doim ENG OXIRGI bo'shliqni tanlar, ya'ni abzas chegarasi
+        # tursa ham gap o'rtasidan (qalin ibora yoki jadval qatori ichidan) kesardi.
+        cut = next((c for c in (window.rfind("\n\n"), window.rfind("\n"),
+                                window.rfind(" ")) if c >= limit // 2),
+                   limit)                 # mos chegara yo'q — qattiq kesamiz
         cut = _safe_cut(rest, cut, limit)
         parts.append(rest[:cut].rstrip())
         rest = rest[cut:].lstrip()
@@ -591,7 +598,9 @@ async def _answer_plain(message: Message, text: str):
         return await message.answer(text, parse_mode="Markdown")
     except Exception:
         try:
-            return await message.answer(text)
+            # ⚠️ `parse_mode=None` ANIQ: yozilmasa botning standarti (HTML)
+            # ishlaydi va «bezaksiz» urinish yalang'och `<` da yana rad etiladi.
+            return await message.answer(text, parse_mode=None)
         except Exception as e:
             logger.warning(f"[Javob] yuborilmadi (chat={message.chat.id}): {e}")
             return None
@@ -739,7 +748,7 @@ async def _edit_message_fallback(message: Message, text: str):
         except Exception:
             pass
         try:
-            return await message.edit_text(text)
+            return await message.edit_text(text, parse_mode=None)   # HTML emas — yuqoridagi dars
         except TelegramRetryAfter as e:
             if urinish or e.retry_after > EDIT_FLOOD_MAX_WAIT:
                 return None
@@ -1371,7 +1380,7 @@ async def _next_or_stop(iterator, stop_event: asyncio.Event):
 # Javobda BITTA qisqa kod bloki bo'lsa — "nusxalash" tugmasi qo'yiladi.
 # copy_text tugmasi Telegram'da 256 belgi bilan cheklangan, undan uzunini
 # yuborish butun xabarni rad ettiradi.
-_CODE_FENCE_RE = re.compile(r"```([a-zA-Z0-9_+-]*)\n(.*?)\n```", re.S)
+_CODE_FENCE_RE = re.compile(r"```([a-zA-Z0-9_+#.-]*)[ \t]*\n(.*?)\n[ \t]*```", re.S)
 _COPY_TEXT_LIMIT = 256
 
 

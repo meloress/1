@@ -139,4 +139,32 @@ check(12, "draft yakuniy xabardan keyin bo'sh markdown bilan yopiladi",
       chaqiruvlar[oxirgi_draft][1]["rich_message"].get("markdown") == ""
       and oxirgi_draft > usullar.index("sendRichMessage"))
 
-print("\nHammasi o'tdi: 12/12")
+# ── 7. «Bezaksiz» urinish HAQIQATAN bezaksiz ────────────────────
+# Botning standart parse_mode'i HTML (core/loader.py). Ikkinchi urinish
+# `parse_mode` siz chaqirilardi, ya'ni HTML bo'lib ketardi: matnda yalang'och
+# `<` (kod, `a < b`) bo'lsa Markdown ham, HTML ham rad etib, javob izsiz
+# yo'qolardi. `None` aniq yozilishi shart (main.py ta'til xabaridagi dars).
+class OddiyXabar:
+    def __init__(self):
+        self.rejimlar = []
+        self.chat = type("C", (), {"id": 1})()
+
+    async def _yubor(self, text, **kw):
+        self.rejimlar.append(kw.get("parse_mode", "STANDART"))
+        if kw.get("parse_mode", "STANDART") is not None:
+            raise RuntimeError("can't parse entities")
+        return "OK"
+
+    answer = edit_text = _yubor
+
+
+ox = OddiyXabar()
+check(13, "_answer_plain: ikkinchi urinish parse_mode=None bilan (HTML emas)",
+      asyncio.run(m._answer_plain(ox, "agar a < b bo'lsa my_var")) == "OK"
+      and ox.rejimlar == ["Markdown", None])
+ox = OddiyXabar()
+check(14, "_edit_message_fallback: ikkinchi urinish parse_mode=None bilan",
+      asyncio.run(m._edit_message_fallback(ox, "agar a < b bo'lsa my_var")) == "OK"
+      and ox.rejimlar == ["Markdown", None])
+
+print("\nHammasi o'tdi: 14/14")

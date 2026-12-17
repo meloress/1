@@ -877,7 +877,10 @@ async def safe_get_chat_history(chat_id: int, limit: int = CONTEXT_WINDOW,
 # RICH MESSAGE HELPERS
 # ─────────────────────────────────────────────────────────────
 
-_RICH_CODE_RE = re.compile(r"```([a-zA-Z0-9_+-]*)\n(.*?)\n```", re.S)
+# ⚠️ Yopuvchi ``` oldida bo'shliq bo'lishi mumkin (`\n[ \t]*`): ro'yxat ichidagi
+# kod band ostiga suriladi. Busiz u yopilmay, keyingi blokning ochuvchisi bilan
+# juftlashardi (tests/test_code_blocks.py 11-14).
+_RICH_CODE_RE = re.compile(r"```([a-zA-Z0-9_+#.-]*)[ \t]*\n(.*?)\n[ \t]*```", re.S)
 
 # Sana/matematika almashtirishidan HIMOYALANADIGAN bo'laklar: kod bloklari
 # va HAVOLALAR.
@@ -899,7 +902,7 @@ _RICH_CODE_RE = re.compile(r"```([a-zA-Z0-9_+-]*)\n(.*?)\n```", re.S)
 # belgi hech qachon tugmaga aylanmasdi. Amalda `]` URL tarkibida
 # uchramaydi (kodlangan holda `%5D` bo'ladi).
 _RICH_PROTECT_RE = re.compile(
-    r"```[a-zA-Z0-9_+-]*\n.*?\n```"   # kod bloklari
+    r"```[a-zA-Z0-9_+#.-]*[ \t]*\n.*?\n[ \t]*```"   # kod bloklari
     r"|https?://[^\s\]]+",             # havolalar
     re.S,
 )
@@ -908,14 +911,19 @@ _RICH_MATH_BLOCK_RE = re.compile(r"(?<!\\)\$\$(.+?)\$\$", re.S)
 # matematika qatordan oshmaydi; `re.S` bilan esa ochilgan `$` butun javob
 # bo'ylab yugurardi. Narxlar ro'yxatida birinchi `$85` ochib, keyingi
 # banddagi `$59` yopardi va oradagi hamma narsa kursiv formulaga aylanardi.
-_RICH_MATH_INLINE_RE = re.compile(r"(?<!\\)\$(?!\s)(.+?)(?<!\s)\$(?!\$)")
+#
+# ⚠️ RAQAMGA TEGIB TURGAN `$` — NARX. Ochuvchi `$` dan OLDIN raqam (`5$-10$`,
+# `100$/200$`) yoki yopuvchi `$` dan KEYIN raqam (`$5-$10`, `($5) va ($7)`)
+# bo'lsa — bu bir qatordagi ikki narx: ilgari oradagi «5-» kursiv formulaga
+# aylanib, `$` belgilari yo'qolardi. Haqiqiy formulada bunday yozilmaydi.
+_RICH_MATH_INLINE_RE = re.compile(r"(?<![\\\d])\$(?!\s)(.+?)(?<!\s)\$(?![\$\d])")
 _RICH_DATE_PATTERNS = (
     re.compile(r"\b(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?\b"),
     re.compile(r"\b(\d{2})\.(\d{2})\.(\d{4})(?:[ T](\d{2}):(\d{2}))?\b"),
 )
 
 
-_CODE_FENCE_RE = re.compile(r"```([a-zA-Z0-9_+-]*)\n(.*?)\n```", re.S)
+_CODE_FENCE_RE = re.compile(r"```([a-zA-Z0-9_+#.-]*)[ \t]*\n(.*?)\n[ \t]*```", re.S)
 
 
 def code_fences_to_html(text: str) -> str:
