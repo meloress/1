@@ -646,6 +646,11 @@ else:
                     data = await resp.json(content_type=None)
                     if resp.status == 200 and data.get("ok"):
                         return True, 0.0, False
+                    # «not modified» — xabar ALLAQACHON shu ko'rinishda, ya'ni
+                    # yetkazilgan. Rad etish deb sanalsa status premium emojidan
+                    # oddiy matnga tushib qolardi (jonli log, 8 marta).
+                    if "not modified" in str(data.get("description") or ""):
+                        return True, 0.0, False
                     retry_after = float((data.get("parameters") or {}).get("retry_after") or 0)
                     if not retry_after:
                         # Flood emas, haqiqiy rad etish — sababi kerak.

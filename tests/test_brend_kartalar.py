@@ -476,7 +476,9 @@ PROFIL.update(plan_type="free", premium_until=None)
 OBUNA.clear()
 es = asyncio.run(pro.pro_kartasi(777, "s"))
 OBUNA["v"] = {"holat": "faol", "keyingi": _hozir, "narx": OBUNA_NARX}
-PROFIL.update(plan_type="pro", premium_until=datetime(2026, 12, 11, 20, 0, tzinfo=timezone.utc))
+# ⚠️ Nisbiy sana: bu yerda qotirilgan 2026-12-11 turardi va o'sha kundan keyin
+# Pro «tugagan» bo'lib, test o'zi yiqila boshladi (kod to'g'ri edi).
+PROFIL.update(plan_type="pro", premium_until=_hozir + timedelta(days=30))
 es_ob = asyncio.run(pro.pro_kartasi(777, "s"))
 OBUNA.clear()
 ek = asyncio.run(pro.pro_kartasi(777, "k"))

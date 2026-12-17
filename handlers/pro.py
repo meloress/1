@@ -1682,9 +1682,16 @@ async def _karta_callback(query: CallbackQuery, state: FSMContext, parts: list) 
         return
     izoh = f"#{son} · {som(r['summa'])} so'm · {r['days']} kun"
     if sabab is None:
-        await database.log_admin_action(uid, "karta_tasdiq", r["user_id"], izoh)
+        audit = database.log_admin_action(uid, "karta_tasdiq", r["user_id"], izoh)
     else:
-        await database.log_admin_action(uid, "karta_rad", r["user_id"], f"{izoh} · {sabab}")
+        audit = database.log_admin_action(uid, "karta_rad", r["user_id"], f"{izoh} · {sabab}")
+    # ⚠️ Audit yiqilsa ham davom etamiz: Pro ALLAQACHON berilgan (yoki rad
+    # yozilgan). Bu yerda to'xtasak to'lovchi «Pro faollashdi»ni hech qachon
+    # olmaydi — ikkinchi bosish «allaqachon hal qilingan» deydi.
+    try:
+        await audit
+    except Exception as e:
+        logger.error(f"[Karta] audit yozilmadi ({izoh}): {e}")
     logger.info(f"[Karta] {'tasdiq' if sabab is None else 'rad'} {izoh} user={r['user_id']}")
     belgi = "✅ TASDIQLANDI" if sabab is None else f"❌ RAD ETILDI — {sabab}"
     try:

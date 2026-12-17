@@ -322,6 +322,21 @@ async def flood_tests():
             html=guest._guest_status_md("text", 1.0), rad=rad)
         assert ok and rad == [True] and "text" in session.calls[1], (ok, rad)
         print("[14i] premium rad etilsa oddiy matnga tushdi va belgilandi OK")
+
+        # ── 14o) «message is not modified» — RAD ETISH EMAS. Jonli log
+        # (2026-12-09..10, 8 marta): status kadri o'zgarmagan edi, Telegram
+        # shuni aytdi, kod esa «premium rad etildi» deb belgilab, qolgan
+        # kadrlarni oddiy matnga tushirdi va ortiqcha ikkinchi so'rov yubordi.
+        session = FakeSession([{"ok": False, "error_code": 400, "description":
+                                "Bad Request: message is not modified: specified new "
+                                "message content and reply markup are exactly the same"}, OK])
+        guest._get_http_session = lambda: _ready(session)
+        rad = []
+        ok, _ = await _edit_guest_inline_message(
+            "iid", "*O'ylayapman...*",
+            html=guest._guest_status_md("text", 1.0), rad=rad)
+        assert ok and not rad and len(session.calls) == 1, (ok, rad, len(session.calls))
+        print("[14o] «o'zgarmagan» kadr rad etish deb sanalmaydi OK")
     finally:
         asyncio.sleep = real_sleep
 
