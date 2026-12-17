@@ -3657,7 +3657,18 @@ async def handle_voice(message: Message, state: FSMContext):
 
         # ⚠️ escape: transkripsiyadagi «<» yoki «&» HTML'ni buzib, butun
         # so'rovni xatoga tushirardi.
-        await message.reply(f"🗣 <b>Siz:</b> \"{html_lib.escape(user_text)}\"", parse_mode="HTML")
+        # Aks-sado — qulaylik, to'siq emas: bir necha daqiqalik ovozning matni
+        # 4096 belgidan oshsa Telegram rad etar va savol modelga YETMAY xato
+        # bo'lardi. Shuning uchun qirqiladi va yiqilsa ham davom etiladi.
+        try:
+            aks = user_text[:3500]
+            # escape matnni uzaytiradi (o'zbekcha «'» → 6 belgi) — o'lchov undan keyin.
+            while len(html_lib.escape(aks)) > 3900:
+                aks = aks[:len(aks) * 3 // 4]
+            aks = html_lib.escape(aks) + ("…" if len(aks) < len(user_text) else "")
+            await message.reply(f"🗣 <b>Siz:</b> \"{aks}\"", parse_mode="HTML")
+        except Exception as e:
+            logger.warning(f"[Ovoz] matn aks-sadosi yuborilmadi: {e}")
 
         # CONCISE_INSTRUCTION bu yerga qo'shilmaydi —
         # get_openai_reply() ularni SYSTEM promptga o'zi qo'shadi (services/ai.py).
@@ -3713,10 +3724,20 @@ async def handle_voice(message: Message, state: FSMContext):
             generated_audio = await text_to_speech_smart(
                 full_reply_text, audio_filename, is_pro=_is_pro(quota))
 
+        # ⚠️ Ovozni YUBORISH ham yiqilishi mumkin (Premium foydalanuvchi ovozli
+        # xabarlarni taqiqlagan — VOICE_MESSAGES_FORBIDDEN, yoki yuklash
+        # timeouti). Bu paytda matnli javob ALLAQACHON yetkazilgan va tarixga
+        # yozilgan: umumiy xato yo'liga tushsa odam to'liq javob ustidan
+        # «❌ Xatolik» ko'rar, ball qaytar (har ovozli savol bepul), «Qayta
+        # so'rash» esa javobni ikkinchi marta yozardi.
+        ovoz_ketdi = False
         if generated_audio and os.path.exists(generated_audio):
-            input_file = FSInputFile(generated_audio)
-            await message.answer_voice(input_file)
-        elif full_reply_text:
+            try:
+                await message.answer_voice(FSInputFile(generated_audio))
+                ovoz_ketdi = True
+            except Exception as e:
+                logger.warning(f"[Ovoz] ovozli javob yuborilmadi (chat={chat_id}): {e}")
+        if not ovoz_ketdi and full_reply_text:
             # ⚠️ JIMLIK — ENG YOMON XATO TURI. Ilgari bu yerda `else`
             # yo'q edi: sintez yiqilsa bot ovoz va'da qilib jim qolardi
             # va foydalanuvchi kutishda davom etardi. Matn allaqachon

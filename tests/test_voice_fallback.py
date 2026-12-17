@@ -236,6 +236,19 @@ async def main():
     assert ai.clean_text_for_speech(oddiy) == oddiy
     print("[15] manbasiz javob tegilmaydi OK")
 
+    # ⚠️ ICHKI BELGILAR ham o'qilmaydi. Ekranda ular rasm, xarita va tugmaga
+    # aylanadi; ovozga xom holida ketardi: «kvadrat qavs xarita qirq bir nuqta
+    # uch bir bir…». Joylashuv yuborib «eng yaqin dorixona» deb OVOZ bilan
+    # so'ralgan har javobda shunday edi. Iqtibos esa matn bo'lib qoladi.
+    belgili = ("Eng yaqin dorixona — Oxymed, 240 m.\n\n[xarita:41.31110,69.27970,16]\n\n"
+               "[tugma: Yo'nalish | https://maps.google.com/?q=41.3,69.2]\n"
+               "Mana rasmi [rasm:1].\n[iqtibos: Sog'liq — boylik | Maqol]\n[rasmlar]")
+    ovoz3 = ai.clean_text_for_speech(belgili)
+    for xom in ("[", "]", "xarita", "41.3", "tugma", "rasm:", "rasmlar", "Yo'nalish", "|"):
+        assert xom not in ovoz3, f"ichki belgi ovozga tushdi ({xom!r}): {ovoz3}"
+    assert "Oxymed, 240 m" in ovoz3 and "Sog'liq — boylik" in ovoz3, ovoz3
+    print("[18] rasm/xarita/tugma belgilari ovozga tushmaydi, iqtibos matni qoladi OK")
+
     # ⚠️ Jonli: uzun javob sintezi 20-140 s edi (Gemini uzun matnda ~60 s
     # ishlab yiqilardi). Ovoz ~1 daqiqa, gap chegarasida, «qolgani matnda» bilan.
     gaplar = " ".join(f"Bu {i}-gap, unda bir oz tushuntirish bor." for i in range(80))
@@ -253,7 +266,7 @@ async def main():
     assert q.endswith("so'z.") and len(q) <= ai.OVOZ_MAX_BELGI + 1, q[-30:]
     print("[17] rus tilida o'z jumlasi; nuqtasiz matnda so'z bo'linmaydi OK")
 
-    print("\nvoice_fallback: barcha tekshiruvlar o'tdi (17/17).")
+    print("\nvoice_fallback: barcha tekshiruvlar o'tdi (18/18).")
 
 
 if __name__ == "__main__":

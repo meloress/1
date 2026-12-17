@@ -6326,6 +6326,12 @@ def clean_text_for_speech(text: str) -> str:
     #    BITTA manba ham yetarli, chunki u ham to'liq o'qilib ketadi.
     # Test belgilari (`? + -`) o'qilsa, javob savoldan oldin aytilib qo'yardi.
     text = _DETAILS_CLOSE_RE.sub("", _DETAILS_OPEN_RE.sub(r"\1", bloklar_matnga(text)))
+    # Ichki belgilar: ekranda rasm/xarita/tugmaga aylanadi, ovozda esa «kvadrat
+    # qavs xarita qirq bir nuqta…» bo'lib o'qilardi. Tugma butunlay ketadi
+    # (bosib bo'lmaydigan narsaning nomi ham shovqin), iqtibos matn bo'lib qoladi.
+    text = _MAP_RE.sub("", strip_image_tokens(text))
+    text = _BUTTON_ANY_RE.sub("", _BUTTON_RE.sub("", text))
+    text = _QUOTE_RE.sub(_plain_quote, text)
     satrlar = text.rstrip().split("\n")
     topilgan = _sources_tail(satrlar, 1)
     if topilgan is not None:
