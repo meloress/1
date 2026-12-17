@@ -185,8 +185,21 @@ async def main():
     await pro.handle_successful_payment(FakeMessage(sp=sp(P, charge="eski2", birinchi=False, exp=exp)))
     assert grantlar()[0]["obuna"]["ikkinchi"] is False
     assert not [c for c in CHAQIRUV if c[0] == "edit_sub"]
+    # [6a] Telegram o'chirishni RAD ETSA: «o'chirdim» deyilmaydi (odam har oy
+    # ikki marta to'lab yuraverardi va buni hech kim bilmasdi) — o'zi qanday
+    # o'chirishi aytiladi va admin xabardor qilinadi.
+    pro.bot = FakeBot(rad={"yangi2"})
+    CHAQIRUV.clear()
+    m = FakeMessage(sp=sp(P, charge="yangi2", exp=exp))
+    await pro.handle_successful_payment(m)
+    matn = m.javoblar[-1][0]
+    assert "o'chirdim" not in matn, matn
+    assert "o'chira olmadim" in matn and "Telegram Stars" in matn, matn
+    assert any(c[0] == "send" and c[1] == 1 and "o'chirilmadi" in c[2] for c in CHAQIRUV), \
+        "admin xabardor qilinmadi"
+    pro.bot = FakeBot()
     HOLAT["obuna"] = None
-    print("[6] ikkinchi parallel obuna o'chiriladi OK")
+    print("[6] ikkinchi parallel obuna o'chiriladi; o'chmasa yolg'on aytilmaydi OK")
 
     # [7] boshqaning obuna payloadi successful_payment'da — grant YO'Q, admin xabardor
     CHAQIRUV.clear()

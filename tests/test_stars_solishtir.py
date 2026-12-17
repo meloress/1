@@ -89,8 +89,14 @@ check(1, "bazada yo'q to'lov — superadminga (kim, chek, summa, bot nomi); baza
       and "BERILMAGAN" in xabarlar[0][3])
 check(2, "oyna (oxirgi, hozir−15 daq]: eskisi ham, endi kelgani ham, to'lov bo'lmagani ham kirmaydi",
       all(x[1] == "YOQ_1" for x in xabarlar))
-check(3, "Telegram eskidan yangiga beradi — oxirigacha 100 tadan varaqlanadi",
-      [o for o, _ in asosiy.sorovlar] == [0, 100, 200] and all(lim == 100 for _, lim in asosiy.sorovlar))
+# Varaqlash endi 0 dan EMAS, oynaning boshidan (ikkilik qidiruv topadi —
+# 8-9-tekshiruvlar nega). Qoidaning o'zi o'sha: oynadagi birinchi to'lovdan
+# kech boshlanmaydi va ro'yxat OXIRIGACHA, 100 tadan, bo'shliqsiz o'qiladi.
+sahifalar = [o for o, lim in asosiy.sorovlar if lim == 100]
+birinchi_oynada = next(i for i, t in enumerate(asosiy.txlar) if t.date > holat["oxirgi"])
+check(3, "Telegram eskidan yangiga beradi — oyna boshidan oxirigacha 100 tadan, bo'shliqsiz varaqlanadi",
+      sahifalar and sahifalar[0] <= birinchi_oynada
+      and sahifalar == list(range(sahifalar[0], len(asosiy.txlar), 100)))
 check(4, "oyna bazaga surildi: keyingi safar shu nuqtadan (takror xabar ham, bo'shliq ham yo'q)",
       holat["yozildi"] is not None
       and abs((HOZIR - holat["yozildi"]).total_seconds() - 15 * 60) < 60)
@@ -118,4 +124,18 @@ check(7, "ikkala bot tekshiriladi — eski botdagi yo'qolgan to'lov @uzchatgptai
       {x[1] for x in xabarlar} == {"YOQ_1", "YOQ_eski_botda"}
       and any("@uzchatgptaibot" in x[3] for x in xabarlar if x[1] == "YOQ_eski_botda"))
 
-print("\nHammasi o'tdi: 7/7")
+# ⛔️ Ro'yxat ESKIDAN yangiga keladi va ilgari faqat birinchi 5 000 tasi
+# o'qilardi: bot umri davomida 5 000 tranzaksiyadan oshgach yangi to'lovlar
+# hech qachon ko'rilmas, solishtiruv esa jimgina «0 ta muammo» derdi.
+kop = [tx(f"ok_k{i}", 5000 - i * 0.5) for i in range(6400)] + [tx("YOQ_uzoqda", 4)]
+soxta = SoxtaBot(kop)
+p.bot = soxta
+xabarlar.clear()
+holat.update(oxirgi=HOZIR - timedelta(hours=24), yozildi=None)
+asyncio.run(p.stars_solishtir())
+check(8, "6 400 ta eski tranzaksiyadan keyingi yo'qolgan to'lov ham topiladi",
+      {x[1] for x in xabarlar} == {"YOQ_uzoqda"})
+check(9, "buning uchun butun ro'yxat varaqlanmaydi (boshlanish joyi ikkilik qidiruv bilan topiladi)",
+      len(soxta.sorovlar) <= 30)
+
+print("\nHammasi o'tdi: 9/9")

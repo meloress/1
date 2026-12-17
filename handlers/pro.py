@@ -927,13 +927,38 @@ async def _alert_admin(payer_id: int, charge_id: str, payload: str,
 STARS_SOLISHTIR_BOSHI = datetime(2026, 9, 20, tzinfo=timezone.utc)   # birinchi yurish
 STARS_SOLISHTIR_ORALIQ = 24 * 3600
 _STARS_KUTISH = timedelta(minutes=15)    # endi kelgan to'lov — grant hali yo'lda bo'lishi mumkin
-_STARS_SAHIFA_MAX = 50                   # 50 × 100 tranzaksiya — cheksiz sikl bo'lmasin
+_STARS_SAHIFA_MAX = 50                   # BIR OYNADA 50 × 100 tranzaksiya — cheksiz sikl bo'lmasin
+
+
+async def _stars_boshi(b, dan: datetime) -> int:
+    """`dan` dan keyingi tranzaksiyalar boshlanadigan joy (100 aniqligida).
+
+    ⛔️ Ro'yxat ESKIDAN yangiga keladi. Har safar 0 dan o'qilganda sahifa
+    chegarasi (50 × 100) bot UMRI bo'yicha sanalardi: 5 000 tranzaksiyadan
+    keyin yangi to'lovlar hech qachon ko'rilmas, solishtiruv esa jim «0 ta»
+    derdi. Tartiblangan ro'yxatda joyni ikkilik qidiruv ~20 so'rovda topadi."""
+    async def keyinmi(offset: int) -> bool:
+        s = (await b.get_star_transactions(offset=offset, limit=1)).transactions
+        return not s or s[0].date > dan
+
+    past, yuqori = 0, 100
+    while not await keyinmi(yuqori):
+        past, yuqori = yuqori, yuqori * 2
+    while yuqori - past > 100:
+        orta = (past + yuqori) // 2
+        if await keyinmi(orta):
+            yuqori = orta
+        else:
+            past = orta
+    return past
 
 
 async def _stars_tushumlar(b, dan: datetime, gacha: datetime) -> list:
     """Bot'ning (dan, gacha] oralig'idagi foydalanuvchi to'lovlari.
-    Telegram ro'yxatni ESKIDAN yangiga beradi — oxirigacha varaqlanadi."""
-    natija, offset = [], 0
+    Telegram ro'yxatni ESKIDAN yangiga beradi — `dan` joyidan oxirigacha
+    varaqlanadi. Chegaraga yetsa XATO: jim «hammasi joyida» deyilmasin
+    (kuzatuvchi oynani surmaydi va xato jurnalga tushadi)."""
+    natija, offset = [], await _stars_boshi(b, dan)
     for _ in range(_STARS_SAHIFA_MAX):
         sahifa = (await b.get_star_transactions(offset=offset, limit=100)).transactions
         for t in sahifa:
@@ -943,9 +968,9 @@ async def _stars_tushumlar(b, dan: datetime, gacha: datetime) -> list:
                     and dan < t.date <= gacha):
                 natija.append(t)
         if len(sahifa) < 100:
-            break
+            return natija
         offset += 100
-    return natija
+    raise RuntimeError(f"Stars ro'yxati {_STARS_SAHIFA_MAX} sahifada tugamadi — solishtiruv to'liq emas")
 
 
 async def stars_solishtir() -> int:
@@ -1085,7 +1110,13 @@ async def handle_successful_payment(message: Message):
 
     if obuna is not None:
         if obuna["ikkinchi"]:
-            await _obuna_charge_toxtat(payer, [charge_id])
+            # ⚠️ Natija tekshiriladi: Telegram rad etsa (timeout, 429) odamga
+            # «o'chirdim» deyilardi, u esa har oy IKKI marta to'lab yuraverardi.
+            obuna["ochirildi"] = await _obuna_charge_toxtat(payer, [charge_id])
+            if not obuna["ochirildi"]:
+                await _alert_admin(payer, charge_id, payload, sp.total_amount,
+                                   "ikkinchi parallel obuna o'chirilmadi — Telegram rad etdi; "
+                                   "odam har oy ikki marta to'laydi")
         await _notify_obuna(message, charge_id, obuna)
         return
     await _notify_purchase(message, payer, beneficiary, days, charge_id)
@@ -1132,10 +1163,15 @@ async def _notify_obuna(message: Message, charge_id: str, obuna: dict) -> None:
     keyingi = (f"Keyingi to'lov: <b>{vaqt_html(obuna['gacha'])}</b> · {OBUNA_NARX} ⭐"
                if obuna.get("gacha") else "")
     if obuna["ikkinchi"]:
+        holat = ("shuning uchun bu ikkinchisining avtomatik to'lovini o'chirdim — "
+                 "har oy ikki marta yechilmaydi."
+                 if obuna.get("ochirildi", True) else
+                 "lekin bu ikkinchisining avtomatik to'lovini <b>o'chira olmadim</b>. "
+                 "Har oy ikki marta yechilmasligi uchun uni o'zingiz o'chiring: "
+                 "Telegram → Sozlamalar → Telegram Stars → obunalar bo'limi. Admin ham xabardor qilindi.")
         await _safe_send(message, (
             f"✅ To'lov qabul qilindi — Pro'ga <b>+{OBUNA_KUN} kun</b> qo'shildi.\n\n"
-            f"Sizda oylik obuna <b>allaqachon bor edi</b>, shuning uchun bu ikkinchisining "
-            f"avtomatik to'lovini o'chirdim — har oy ikki marta yechilmaydi.\n"
+            f"Sizda oylik obuna <b>allaqachon bor edi</b>, {holat}\n"
             f"🧾 Chek: <code>{charge_id}</code>"))
         return
     if not obuna["yangi"]:
