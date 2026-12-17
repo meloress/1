@@ -892,9 +892,18 @@ async def refund(request: web.Request):
             telegram_payment_charge_id=tolov["charge_id"],
         )
     except TelegramBadRequest as e:
-        # Telegram'ning o'z sababi — «Xatolik» degan umumiy matn
-        # admin uchun foydasiz.
-        return web.json_response({"error": f"Telegram rad etdi: {e.message}"}, status=400)
+        # ⚠️ YAGONA ISTISNO — «allaqachon qaytarilgan». Pul Telegram'da qaytgan,
+        # bazada esa `refunded_at` bo'sh (yuqorida tekshirildi): oldingi
+        # urinishda Telegram qaytargan-u, baza yozilmay qolgan. Bu ham rad
+        # deb sanalganda to'lov ABADIY «qaytarilmagan» bo'lib qolardi — tugma
+        # har safar 400, tarif joyida, tushum hisobi ortiqcha. Endi bazadagi
+        # yarmi pastda yakunlanadi (egasining qarori, 2026-12-17).
+        if "ALREADY_REFUNDED" not in (e.message or "").upper():
+            # Telegram'ning o'z sababi — «Xatolik» degan umumiy matn
+            # admin uchun foydasiz.
+            return web.json_response({"error": f"Telegram rad etdi: {e.message}"}, status=400)
+        logger.warning(f"[web] refund: Telegram'da allaqachon qaytarilgan, baza "
+                       f"yakunlanadi: charge={tolov['charge_id']}")
     except Exception:
         logger.exception("[web] refund_star_payment error")
         return web.json_response({"error": "Telegram bilan bog'lanib bo'lmadi"}, status=502)

@@ -63,6 +63,7 @@ TOLOV = {
 class SoxtaBot:
     """`core.loader.bot` o'rniga. Telegram rad etishini ham o'ynay oladi."""
     rad_etsinmi = False
+    rad_sababi = "CHARGE_NOT_FOUND"
 
     async def send_message(self, chat_id, text, parse_mode=None, reply_markup=None):
         XABARLAR.append((chat_id, text))
@@ -71,7 +72,7 @@ class SoxtaBot:
         TELEGRAM.append((user_id, telegram_payment_charge_id))
         if SoxtaBot.rad_etsinmi:
             from aiogram.exceptions import TelegramBadRequest
-            raise TelegramBadRequest(method=None, message="CHARGE_ALREADY_REFUNDED")
+            raise TelegramBadRequest(method=None, message=SoxtaBot.rad_sababi)
 
 
 def soxta_baza(tolov=None):
@@ -310,6 +311,20 @@ async def main():
         assert not amallar_faqat("refund_stars"), "rad etilgan refund auditga tushdi"
         assert not XABARLAR, "rad etilgan refund uchun xabar yuborildi"
         print("[9] Telegram rad etsa baza TEGILMAYDI, audit yozilmaydi OK")
+
+        # 9a) Yagona istisno: Telegram «ALLAQACHON qaytarilgan» desa. Bu — pul
+        # qaytgan, lekin baza yozilmay qolgan holat (oldingi urinishda baza
+        # uzilgan). Ilgari bunday to'lov abadiy «qaytarilmagan» bo'lib qolardi:
+        # tugma har safar 400 berardi, tarif va tushum hisobi o'zgarmasdi.
+        AUDIT.clear(); XABARLAR.clear(); TELEGRAM.clear(); BAZA.clear()
+        SoxtaBot.rad_sababi = "Bad Request: CHARGE_ALREADY_REFUNDED"
+        r = await c.post("/api/payments/4812/refund", headers=h, json={})
+        SoxtaBot.rad_sababi = "CHARGE_NOT_FOUND"
+        assert r.status == 200, await r.text()
+        assert BAZA == [(TOLOV["charge_id"], 1)], BAZA
+        assert amallar_faqat("refund_stars"), "yakunlangan refund auditga tushmadi"
+        assert XABARLAR and "qaytarildi" in XABARLAR[0][1]
+        print("[9a] Telegram «allaqachon qaytarilgan» desa bazadagi yarmi yakunlanadi OK")
 
         # 10) Muvaffaqiyatli refund: Telegram → baza → audit → xabar.
         SoxtaBot.rad_etsinmi = False
