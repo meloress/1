@@ -211,8 +211,14 @@ def cleanup_expired():
     # yoki process qayta ishga tushishi) timer_task bekor qilinmay
     # qolgan bo'lsa, TTL dan keyin buferni majburan tozalaymiz — aks
     # holda foydalanuvchining xabari abadiy javobsiz qolib ketishi mumkin.
+    #
+    # ⛔️ Business buferiga (mavzu kaliti MANFIY: -egasi) TEGILMAYDI. U ataylab
+    # uzoq yashaydi: egasi «Kutish vaqti»ni 5-10 daqiqa qilishi mumkin va shu
+    # vaqt davomida mijoz xabari faqat shu buferda turadi — tozalansa javob
+    # ham, tarix yozuvi ham, egasiga xabar ham bo'lmaydi. Uning taymeri doim
+    # tirik (`biznes._navbatga`), ya'ni osilib qolmaydi.
     for kalit in [k for k, v in text_merge_buffers.items()
-                  if now - v.get("created_at", now) > TEXT_MERGE_BUFFER_TTL]:
+                  if k[1] >= 0 and now - v.get("created_at", now) > TEXT_MERGE_BUFFER_TTL]:
         clear_text_merge_buffer(*kalit)
 
 async def start_cleanup_task():
