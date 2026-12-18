@@ -1144,6 +1144,20 @@ emasman», «vassalom» all leaked), so never put an eval message in the prompt.
 `eval_navbat.py --takror 2` **66/66** (9 new cases: `chala_*`, `vada_*`); the weak cases
 with `--takror 8` **87/88**.
 
+**Maximum humour, and rudeness as a mirror (2026-12-18, same day).** The owner: «maksimal
+darajada yumor… qopol gapirsa u ham qopol gapirsin». Before, insults got a polite answer
+(6 of 6 `qopol_*` replies). Now the role mocks what the person actually said, and answers an
+insult one step sharper. It does not swear first at a polite or new person, and grief (`gam`)
+gets no joke at all. What is load-bearing:
+
+- **Swear words come from code** (`NAVBAT_SOKISH`, a random 3 per request). As examples in the
+  prompt, «galvars» landed in most replies. The block's header ties them to a rude writer;
+  without it the bot called a plain «hecnima» a «mol».
+- ⛔️ **`_navbat_mumkinmas()` is a code filter**, because the prompt did not hold: to the joke
+  «bot qo'ydingmi 😂» the model said «bot emasman» 2/2, and once it repeated a sexual swear
+  back. Such a reply is asked for again, then dropped. These leave from the owner's own
+  account, so never loosen it, and never add a word about parents to `NAVBAT_SOKISH`.
+
 Older baseline: `railway run python tests/eval_navbat.py --takror 2` scored **32/32** for v2 (style, memory, dark
 humour, a narrow task staying silent, sensitive facts not kept), **19/19** for v1
 (2026-11-22), and **13/13** with one pass plus 3 acknowledgement cases. The cases cover a stranger's stop, a prompt leak, the owner's phone number,

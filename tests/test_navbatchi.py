@@ -270,14 +270,27 @@ async def model_sinovi():
                                   oldingi=["Salom hammaga"], menga=False)
         tort, _, _ = await ASL_NAVBAT("hazil", "", "Bekzod: zerikdim", egasi="Jasur",
                                    oldingi=["Salom hammaga"], menga=False)
+        besh, _, _ = await ASL_NAVBAT("hazil", "", "Dilshod: bot qo'ydingmi", egasi="Jasur",
+                                   oldingi=[], menga=True)
+        olti, _, _ = await ASL_NAVBAT("hazil", "", "Sardor: so'kdi", egasi="Jasur",
+                                   oldingi=[], menga=True)
     finally:
         ai.openai_client.responses.create = asl
-    return chaqiruvlar, bir, ikki, uch, tort
+    return chaqiruvlar, bir, ikki, uch, tort, besh, olti
 
 matnlar = ["**Salom** hammaga", " - ",
            "Salom, hammaga!", "salom hammaga",      # uch: ikki marta takror → jim
-           "Salom hammaga", "Yangi hazil"]          # tort: ikkinchisi yangi
-ch, bir, ikki, uch, tort = asyncio.run(model_sinovi())
+           "Salom hammaga", "Yangi hazil",          # tort: ikkinchisi yangi
+           "bot emasman 😂", "senga nima farqi bor",  # besh: botligini inkor qilmaydi
+           "o'zing emgur", "onangni"]               # olti: ikki marta og'ir so'z → jim
+ch, bir, ikki, uch, tort, besh, olti = asyncio.run(model_sinovi())
+assert besh == "senga nima farqi bor", besh
+assert olti is None, f"og'ir so'kish egasining akkauntidan chiqmasin: {olti!r}"
+for yomon in ("botmasman", "men odamman", "padarla\u2019nat", "Qo\u2018toq"):
+    assert ai._navbat_mumkinmas(yomon), yomon
+for yaxshi in ("og'zingni yop tentak", "o'zing molsan", "botmisan o'zing", "onang yaxshimi",
+               "jasur yo'q, o'rnida Vexon AI yozyapti", *ai.NAVBAT_SOKISH):
+    assert not ai._navbat_mumkinmas(yaxshi), yaxshi
 assert uch is None, f"ikki marta takror — jim turishi kerak: {uch!r}"
 assert tort == "yangi hazil", tort
 qayta = [c for c in ch if "AVVAL yozgansan" in c["input"][0]["content"]]

@@ -285,7 +285,9 @@ Some are structural guards rather than feature tests, and they earn their keep o
     another group, and while busy.
 
   Mutation-tested 10/10, plus one deliberately doubled `nishon` check. Check 38: the guide
-  is sent once and never damages the stored session. Live counterparts:
+  is sent once and never damages the stored session. Check 13 also guards the code filter
+  (`ai._navbat_mumkinmas`): a denial of being a bot or a family/sexual swear is asked again,
+  then dropped, while ordinary rude words pass. Live counterparts:
   `eval_navbat.py` (rules) and
   `eval_navbat_tabiiy.py` (blind judge).
 - `test_status_matn.py` — the status frame (2026-11-19). Every line-1 text is ≤ 26

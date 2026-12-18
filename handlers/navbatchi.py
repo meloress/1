@@ -967,6 +967,8 @@ QOLLANMA = (
     "/navbat_xotira — odamlar haqida eslab qolganlari\n"
     "/navbat_uzish — akkauntni uzish\n\n"
     "<b>Bilib qo'ying</b>\n"
+    "• Qanday gapirishsa shunday qaytaradi: hazilga hazil, so'kinishga so'kinish. "
+    "Ona-opadan, millat va dindan so'kmaydi\n"
     "• Pul va uchrashuv haqida va'da bermaslikka o'rgatilgan («keyin aniq "
     "aytaman»), lekin bu AI: hisobotni ko'rib turing\n"
     "• Jiddiy «botmisan?» deb so'rashsa, AI ekanini aytadi\n"
