@@ -88,9 +88,10 @@ sandbox locally: **6/6** with `--takror 3`, the code before the fix 3/4), `eval_
 on retry, 2026-10-28; **68/69** with `--takror 1` on 2026-12-17 after 6 cases were added —
 follow-ups, a replied-to message, the weekday; the miss is `hafta_dam`, 9/10 on retry), `eval_bilim.py` **0 wrong, 20/21** with `--takror 3` (15 pairs incl. 4 avtomat-handoff ones, 2026-10-30),
 `eval_tabiiy.py` judge **9.5 / 9.5** (without / with owner style) and 0/64 "bot tells"
-(2026-10-15), Navbatchi `eval_navbat.py` **86/86** with `--takror 2` (incl. `birmarta` one-off-task,
-`chala_*` fragment, `vada_*` no-promise and `qopol_*` rudeness cases, 2026-12-18) and `eval_navbat_tabiiy.py` judge
-**9.0 / 9.5**, 0 tells (2026-12-18; 8.9 / 9.3 on 2026-12-08). The handoff sentence a customer sees is **code-owned**
+(2026-10-15), Navbatchi `eval_navbat.py` **105/106** with `--takror 2` (incl. `birmarta` one-off-task,
+`chala_*` fragment, `vada_*` no-promise, `qopol_*` rudeness, `tahrir_*` edit and `vaz_*`
+situation cases, 2026-12-19; the miss is the canned joke in `qora_yumor`) and `eval_navbat_tabiiy.py` judge
+**9.0 / 9.2**, 0 tells (2026-12-19; 8.9 / 9.3 on 2026-12-08). The handoff sentence a customer sees is **code-owned**
 (`biznes.uzatish_matni()` + `UZATISH_GAPLARI`), not model text — see `BIZNES.md`
 «Tabiiylik».
 

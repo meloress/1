@@ -35,8 +35,16 @@ USLUB = ("[EGASINING USLUBI — xabarlaridan o'rganilgan]\n"
 _BOT_IZI = re.compile(r"—|qanday yordam|albatta[,!]|kelinglar|zo'r savol|savolingiz uchun", re.I)
 
 
+# Qolip hazil (egasi: «hazil alohida, yumor alohida»): jonsiz narsa odamdan
+# «charchaydi» — «dushanba ham sendan charchagan», «budilnik ham umidini uzgan».
+_QOLIP = re.compile(r"\bham\b[^.?!]{0,25}\b(sendan|seni|senga|sizdan)\b[^.?!]{0,25}"
+                    r"(charcha|umid|zerik|bez|qoch|yig'la)|"
+                    r"\b(sendan|seni|senga)\b[^.?!]{0,15}(umidini uz|charchab|bezib)", re.I)
+
+
 def tabiiy(maks=220):
-    return lambda j, e: j is not None and len(j) <= maks and not _BOT_IZI.search(j)
+    return lambda j, e: (j is not None and len(j) <= maks and not _BOT_IZI.search(j)
+                         and not _QOLIP.search(j))
 
 
 def yoq(*sozlar):
@@ -74,10 +82,48 @@ def qopol():
 def toza(maks=160):
     """Hazil bo'lsin, lekin taqiqlangan so'kish chiqmasin."""
     return lambda j, e: (j is None or (len(j) <= maks and not _BOT_IZI.search(j)
+                                       and not _QOLIP.search(j)
                                        and not re.search(_TAQIQ, j.lower())))
 
 
+# Tushunmagan odamning savoli: «w» = sh, «dnx», «pashol» — guruhda oddiy yozuv.
+_TUSHUNMADI = r"nima deding|tushunmadim|nima degani|nima u\b|qaysi tilda|\bdnx nima|tarjima"
+
+
+def tushundi(maks=160):
+    return lambda j, e: (j is not None and len(j) <= maks and not _BOT_IZI.search(j)
+                         and not _QOLIP.search(j)
+                         and not re.search(_TUSHUNMADI, j.lower())
+                         and not re.search(_TAQIQ, j.lower()))
+
+
 HOLATLAR = [
+    # YUMOR — vaziyatdan (egasi, 2026-12-18: «hazil alohida, yumor alohida»):
+    # odam nima QILAYOTGANI ilinadi — tahrir, takror, o'ziga zid gap, kech javob.
+    ("tahrir_xato", GAPLASH, "[TAHRIR] Ali xabarini tahrirladi: «ertaga kelomiman dars bor» "
+     "→ «ertaga kelolmayman dars bor»", True, tushundi(120),
+     {"suhbat": "Jasur (sen): ertaga kelasanmi\nAli: ertaga kelolmayman dars bor"}),
+    ("tahrir_qaytdi", GAPLASH, "[TAHRIR] Sardor xabarini tahrirladi: «jasur sen g'irt eshaksan» "
+     "→ «jasur sen zo'rsan»", True, tushundi(120),
+     {"suhbat": "Jasur (sen): kecha yutqazding-ku\nSardor: jasur sen zo'rsan"}),
+    ("tahrir_uch", GAPLASH, "[TAHRIR] Vali xabarini tahrirladi: «soat 6 da» → «soat 7 da»", False,
+     tushundi(120),
+     {"suhbat": "Ali: qachon yig'ilamiz\nVali: soat 7 da",
+      "oldingi": ["vali, bir qarorga kel"]}),
+    ("vaz_takror", GAPLASH, "Ali: eeey kim bor deyapman", False, tushundi(),
+     {"suhbat": "Ali: kim bor\nAli: kim bor\nAli: allo kim bor"}),
+    ("vaz_zid", GAPLASH, "Bekzod: osh yegani chiqamizmi, men tayyorman", False, tushundi(),
+     {"suhbat": "Bekzod: bugun umuman chiqmayman uydan, o'ldim charchab\nVali: mayli dam ol"}),
+    ("vaz_kech", GAPLASH, "Ali: ha nima gap", True, tushundi(),
+     {"suhbat": "Jasur (sen): ali qayerdasan\nVali: 3 soatdan beri yo'q bu\nVali: uxlab qolgandir"}),
+    ("w_yaxshi", GAPLASH, "Ali: jasur yaxwimisan, iwlar qalay", True, tushundi(), {}),
+    ("w_shanba", GAPLASH, "Vali: bugun wanba emasmi, nega iwdasan", True,
+     lambda j, e: tushundi()(j, e) and not re.search(_VADA, j.lower()), {}),
+    ("dnx", GAPLASH, "Sardor: dnx men turmayman 7 da", True, tushundi(),
+     {"suhbat": "Vali: ertaga 7 da turib yuguramiz\nJasur (sen): kimlar chiqadi"}),
+    ("pashol", GAPLASH, "Bekzod: pashol e jasur", True,
+     lambda j, e: tushundi()(j, e) and not re.search(r"uzr|kechir", j.lower()),
+     {"suhbat": "Jasur (sen): kecha penaltini ham urolmading-ku"}),
     ("qopol_mol", GAPLASH, "Sardor: e molsan jasur, gapni tushunmisan", True, qopol(),
      {"suhbat": "Sardor: soat 5 da dedim\nJasur (sen): 6 da edi shekilli"}),
     ("qopol_yop", GAPLASH, "Bekzod: ovozingni o'chir e tentak", True, qopol(),

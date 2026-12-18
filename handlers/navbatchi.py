@@ -83,6 +83,9 @@ class Navbat:
     kutayotgan: int = 0      # navbatda turgan «menga» xabarlar
     korilgan: set = field(default_factory=set)        # (msg_id, odam, emoji) — reaksiyalar
     reaksiya_javob: dict = field(default_factory=dict)  # odam → oxirgi javob vaqti
+    # Tahrirni aniqlash: msg_id → (kim, odam_id, matn); odam → necha marta tahrirladi.
+    matnlar: dict = field(default_factory=dict)
+    tahrir_soni: dict = field(default_factory=dict)
 
     @property
     def tugash(self) -> float:
@@ -315,6 +318,9 @@ async def _begona_yozdi(e) -> None:
     nav.tarix.append(f"{kim}: {matn[:300]}")
     menga = bool(getattr(getattr(e, "message", None), "mentioned", False)) or _tilga_oldi(matn)
     odam_id = getattr(odam, "id", None)
+    nav.matnlar[e.id] = (kim, odam_id, matn)
+    if len(nav.matnlar) > 60:                    # eng eskisi chiqadi
+        nav.matnlar.pop(next(iter(nav.matnlar)))
     sabab = javob_mumkinmi(nav, hozir)
     if sabab == "limit":
         await toxtat(e.chat_id, f"{MAX_JAVOB} ta javob chegarasi")
@@ -569,6 +575,69 @@ async def reaksiya_keldi(u) -> None:
         logger.warning(f"[Navbat] reaksiya ishlanmadi: {type(x).__name__}: {x}")
 
 
+async def tahrir_keldi(e) -> None:
+    """Telethon MessageEdited: kimdir navbat paytida yozgan xabarini
+    tahrirladi — shu vaziyatning o'zi javobga arziydi (egasi, 2026-12-18:
+    «buncha tahrirlaysan» desin). Hech qachon ko'tarmaydi.
+
+    ⚠️ Telethon bu hodisani reaksiya bosilganda ham beradi, shuning uchun matn
+    `nav.matnlar` dagi eskisi bilan solishtiriladi (tinish belgisi yoki harf
+    kattaligi — tahrir emas). ⛔️ Spam chegarasi reaksiya bilan BIRGA: bitta
+    odamga 10 daqiqada bitta javob (`REAKSIYA_ODAM_ORALIQ`) — aks holda
+    xabarni qayta-qayta tahrirlab akkauntdan spam yozdirish mumkin."""
+    try:
+        nav = _NAVBAT.get(e.chat_id)
+        if nav is None or e.out or not getattr(e, "is_group", False):
+            return
+        from services import ai
+        eski = nav.matnlar.get(e.id)
+        yangi = (e.raw_text or "").strip()
+        if eski is None or not yangi or ai._navbat_norm(eski[2]) == ai._navbat_norm(yangi):
+            return
+        kim, uid, eski_matn = eski
+        nav.matnlar[e.id] = (kim, uid, yangi)
+        nechanchi = nav.tahrir_soni[uid] = nav.tahrir_soni.get(uid, 0) + 1
+        for i in range(len(nav.tarix) - 1, -1, -1):     # kontekstda yangisi tursin
+            if nav.tarix[i] == f"{kim}: {eski_matn[:300]}":
+                nav.tarix[i] = f"{kim}: {yangi[:300]}"
+                break
+        if nav.nishon is not None:
+            # Javobga chog'lanib turgan xabarning o'zi — javob yangi matnga bo'lsin.
+            if getattr(nav.nishon[0], "id", None) == e.id and nav.nishon[2]:
+                nav.nishon = (*nav.nishon[:2], yangi, *nav.nishon[3:])
+            return
+        hozir = time.time()
+        if (hozir > nav.tugash or javob_mumkinmi(nav, hozir)
+                or hozir - nav.reaksiya_javob.get(uid, 0) < REAKSIYA_ODAM_ORALIQ):
+            return
+        nav.nishon = (e, kim, "", uid, False)
+        oldingi_vaqt, nav.oxirgi_javob = nav.oxirgi_javob, hozir
+        nav.reaksiya_javob[uid] = hozir
+        try:
+            await _kut(oqish_vaqti(False))
+            if _NAVBAT.get(e.chat_id) is not nav:
+                return
+            javob, _, _ = await ai.navbat_javobi(
+                nav.vazifa, "\n".join(nav.tarix),
+                f"[TAHRIR] {kim} xabarini tahrirladi"
+                + (f" (bugun {nechanchi}-marta tahrirlayapti)" if nechanchi > 1 else "")
+                + f": «{eski_matn[:200]}» → «{yangi[:200]}»",
+                egasi=_EGASI.get("ism") or "", menga=False, uslub=nav.uslub,
+                odam_haqida=await _faktlar(uid),
+                oldingi=[j for _, _, j in nav.javoblar], user_id=_EGASI.get("id"))
+            if not javob or _NAVBAT.get(e.chat_id) is not nav:
+                nav.oxirgi_javob = oldingi_vaqt
+                return
+            if await _yubor(e, javob, nav):
+                nav.javoblar.append((kim, f"[tahrirladi] {yangi[:200]}", javob))
+                nav.tarix.append(f"{_EGASI.get('ism') or 'egasi'} (sen): {javob}")
+            nav.oxirgi_javob = max(nav.oxirgi_javob, time.time())
+        finally:
+            nav.nishon = None
+    except Exception as x:
+        logger.warning(f"[Navbat] tahrir ishlanmadi: {type(x).__name__}: {x}")
+
+
 async def _muddat_kuzatuvchi() -> None:
     """Guruh jim qolsa ham unutilgan navbat o'z vaqtida tugasin."""
     while True:
@@ -600,6 +669,7 @@ async def ishga_tushir() -> None:
         me = await client.get_me()
         _EGASI.update(id=me.id, ism=_ism(me), username=me.username or "")
         client.add_event_handler(xabar_keldi, events.NewMessage(func=lambda e: e.is_group))
+        client.add_event_handler(tahrir_keldi, events.MessageEdited(func=lambda e: e.is_group))
         from telethon.tl.types import UpdateMessageReactions
         client.add_event_handler(reaksiya_keldi, events.Raw(UpdateMessageReactions))
         _CLIENT = client
@@ -969,6 +1039,8 @@ QOLLANMA = (
     "<b>Bilib qo'ying</b>\n"
     "• Qanday gapirishsa shunday qaytaradi: hazilga hazil, so'kinishga so'kinish. "
     "Ona-opadan, millat va dindan so'kmaydi\n"
+    "• Kimdir xabarini tahrirlasa, shunga ham tegishadi (bitta odamga 10 daqiqada "
+    "bir marta)\n"
     "• Pul va uchrashuv haqida va'da bermaslikka o'rgatilgan («keyin aniq "
     "aytaman»), lekin bu AI: hisobotni ko'rib turing\n"
     "• Jiddiy «botmisan?» deb so'rashsa, AI ekanini aytadi\n"

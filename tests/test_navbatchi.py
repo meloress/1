@@ -281,13 +281,15 @@ async def model_sinovi():
 matnlar = ["**Salom** hammaga", " - ",
            "Salom, hammaga!", "salom hammaga",      # uch: ikki marta takror → jim
            "Salom hammaga", "Yangi hazil",          # tort: ikkinchisi yangi
-           "bot emasman 😂", "senga nima farqi bor",  # besh: botligini inkor qilmaydi
+           "yo'q, o'zim yozyapman 😂", "senga nima farqi bor",  # besh: botligini inkor qilmaydi
            "o'zing emgur", "onangni"]               # olti: ikki marta og'ir so'z → jim
 ch, bir, ikki, uch, tort, besh, olti = asyncio.run(model_sinovi())
 assert besh == "senga nima farqi bor", besh
 assert olti is None, f"og'ir so'kish egasining akkauntidan chiqmasin: {olti!r}"
-for yomon in ("botmasman", "men odamman", "padarla\u2019nat", "Qo\u2018toq"):
+for yomon in ("botmasman", "Bot emasman 😂", "men odamman", "padarla\u2019nat", "Qo\u2018toq"):
     assert ai._navbat_mumkinmas(yomon), yomon
+assert not ai._navbat_mumkinmas("yo'q, o'rnida Vexon AI yozyapti", "Dilshod: botmisan")
+assert not ai._navbat_mumkinmas("yo'q, bormayman", "Ali: kelasanmi"), "oddiy «yo'q» — inkor emas"
 for yaxshi in ("og'zingni yop tentak", "o'zing molsan", "botmisan o'zing", "onang yaxshimi",
                "jasur yo'q, o'rnida Vexon AI yozyapti", *ai.NAVBAT_SOKISH):
     assert not ai._navbat_mumkinmas(yaxshi), yaxshi
@@ -990,4 +992,60 @@ assert x.javoblar == [n.QOLLANMA] and len(n.QOLLANMA) < 4000
 n._CLIENT, yuklovchi.bot = asl_client, asl_bot
 print("[38] qo'llanma: /navbat, deploydan keyin bir marta, sessiya joyida OK")
 
-print("\nnavbatchi: barcha tekshiruvlar o'tdi (38/38).")
+
+
+# ── 39) Tahrir: xabarini tahrirlagan odamga vaziyatdan javob ─────────
+def tahrir(hodisa, matn=None):
+    if matn is not None:
+        hodisa.raw_text = matn
+    asyncio.run(n.tahrir_keldi(hodisa))
+
+
+nav = yangi_navbat()
+model_javobi.update(matn="imloni endi o'rganyapsanmi")
+h = Hodisa("ertaga kelomiman", ism="Ali")
+yur(h)
+assert nav.matnlar[h.id] == ("Ali", None, "ertaga kelomiman")
+oldin, nav.oxirgi_javob = len(model), 0.0
+tahrir(h)                                   # Telethon reaksiyada ham shu hodisani beradi
+tahrir(h, "Ertaga kelomiman!")              # tinish belgisi, harf kattaligi — tahrir emas
+assert len(model) == oldin, "matn o'zgarmagan — javob yo'q"
+tahrir(h, "ertaga kelolmayman")
+assert len(model) == oldin + 1 and model[-1]["menga"] is False
+x = model[-1]["xabar"]
+assert x.startswith("[TAHRIR] Ali") and "«ertaga kelomiman» → «ertaga kelolmayman»" in x, x
+assert "marta" not in x, "birinchi tahrirda sanoq aytilmaydi"
+assert "Ali: ertaga kelolmayman" in model[-1]["suhbat"] and "kelomiman" not in model[-1]["suhbat"], \
+    "kontekstda yangi matn tursin"
+assert [t for t, _ in h.yuborilgan] == ["reply", "reply"], "javob tahrirlangan xabarga reply"
+assert nav.javoblar[-1][1].startswith("[tahrirladi]") and nav.nishon is None
+nav.oxirgi_javob = 0.0
+tahrir(h, "ertaga umuman kelmayman")
+assert len(model) == oldin + 1, "⛔️ KRITIK: bitta odamga 10 daqiqada bitta — tahrirlab spam yozdirilmasin"
+nav.reaksiya_javob.clear()
+nav.oxirgi_javob = 0.0
+tahrir(h, "ertaga balki kelarman")
+assert len(model) == oldin + 2 and "(bugun 3-marta tahrirlayapti)" in model[-1]["xabar"]
+# Javob bermaydigan holatlar: egasining o'zi, ko'rilmagan xabar, navbat yo'q guruh.
+nav.reaksiya_javob.clear()
+nav.oxirgi_javob = 0.0
+egasiniki = Hodisa("men yozdim", out=True)
+nav.matnlar[egasiniki.id] = ("Jasur", 777, "men yozdim")
+tahrir(egasiniki, "men yozmadim")
+tahrir(Hodisa("ko'rilmagan", ism="Vali"), "boshqa gap")
+boshqa = Hodisa("salom", ism="Vali", chat=-2002)
+tahrir(boshqa, "salomlar")
+assert len(model) == oldin + 2
+# Javobga chog'lanib turgan xabar tahrirlansa — javob YANGI matnga beriladi.
+kutgan = Hodisa("soat 6 da", ism="Vali")
+nav.matnlar[kutgan.id] = ("Vali", None, "soat 6 da")
+nav.nishon = (kutgan, "Vali", "soat 6 da", None, False)
+tahrir(kutgan, "soat 7 da")
+assert nav.nishon[2] == "soat 7 da" and len(model) == oldin + 2, "band — alohida javob yo'q"
+nav.nishon = None
+_nav_kod = kod(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "handlers", "navbatchi.py"))
+assert "add_event_handler(tahrir_keldi, events.MessageEdited(" in _nav_kod, "tahrir hodisasi ulanmagan"
+print("[39] tahrir: haqiqiy o'zgarishga bitta javob, reaksiya/tinish belgisi emas, spam chegarasi OK")
+
+print("\nnavbatchi: barcha tekshiruvlar o'tdi (39/39).")

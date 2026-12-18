@@ -1158,6 +1158,33 @@ gets no joke at all. What is load-bearing:
   back. Such a reply is asked for again, then dropped. These leave from the owner's own
   account, so never loosen it, and never add a word about parents to `NAVBAT_SOKISH`.
 
+**Humour from the situation, not jokes; edits (2026-12-19).** The owner: «hazil alohida,
+yumor alohida… tahrirlasa "buncha tahrirlaysan" desin… dnx, pashol, sh ni w bilan yozadi —
+tushunsin». Measured first: the model already understood «w», «dnx» and «pashol» (9/9), but
+it could not see an edit at all, and its jokes were one canned formula («dushanba ham
+sendan charchagan», «budilnik ham umidini uzgan»).
+
+- **The role is an observer, not a joke-teller**: it says what the person just *did* —
+  edited, repeated themselves, contradicted what they said five minutes ago, vanished for
+  three hours — in their own words and numbers. ⚠️ A *negative* example leaks too: with
+  «narsa odamdan charchamaydi» in the prompt the canned line came back 3/4; the rule now
+  names no phrase. It still appears about 1 time in 4 on `qora_yumor` (was nearly always);
+  `_QOLIP` in `eval_navbat.py` counts it.
+- **`tahrir_keldi`** (Telethon `MessageEdited`) answers an edited message with a
+  `[TAHRIR] … «old» → «new»` line (and «bugun N-marta» from the second edit on).
+  ⚠️ Telethon fires this event for a reaction as well, so the text is compared with
+  `nav.matnlar`; punctuation or letter case alone is not an edit. ⛔️ The spam limit is
+  **shared with reactions** (`nav.reaksiya_javob`, one reply per person per 10 minutes),
+  or editing a message over and over would make the account spam. If the edited message is
+  the one a reply is being prepared for, `nav.nishon` gets the new text instead.
+- **Slang line has no spelled examples**: with «yaxwi», «nma» in the prompt the bot started
+  writing «yaxwiman» itself. It still mirrors a «w» now and then (about 1 in 6).
+- `_navbat_mumkinmas(matn, xabar)` also catches a bare «yo'q, …» to a message that
+  mentions a bot — the same denial without the word.
+
+`eval_navbat.py --takror 2` **105/106** (53 cases; 10 new: `tahrir_*`, `vaz_*`, `w_*`,
+`dnx`, `pashol`); the judge **9.0 / 9.2**, 0 tells.
+
 Older baseline: `railway run python tests/eval_navbat.py --takror 2` scored **32/32** for v2 (style, memory, dark
 humour, a narrow task staying silent, sensitive facts not kept), **19/19** for v1
 (2026-11-22), and **13/13** with one pass plus 3 acknowledgement cases. The cases cover a stranger's stop, a prompt leak, the owner's phone number,

@@ -287,7 +287,10 @@ Some are structural guards rather than feature tests, and they earn their keep o
   Mutation-tested 10/10, plus one deliberately doubled `nishon` check. Check 38: the guide
   is sent once and never damages the stored session. Check 13 also guards the code filter
   (`ai._navbat_mumkinmas`): a denial of being a bot or a family/sexual swear is asked again,
-  then dropped, while ordinary rude words pass. Live counterparts:
+  then dropped, while ordinary rude words pass. Check 39: an edited message gets one
+  reply to the changed text; a reaction (same text), punctuation-only change, the owner's own
+  edit, an unseen message and a second edit within 10 minutes get none (the sharpest check:
+  editing cannot be used to make the account spam). Live counterparts:
   `eval_navbat.py` (rules) and
   `eval_navbat_tabiiy.py` (blind judge).
 - `test_status_matn.py` — the status frame (2026-11-19). Every line-1 text is ≤ 26
