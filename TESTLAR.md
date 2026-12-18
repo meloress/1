@@ -261,7 +261,8 @@ Some are structural guards rather than feature tests, and they earn their keep o
   minutes. The QR has `protect_content` and is deleted at the end. Mutation-tested 14/14 +
   14/14. Checks 23-28 cover the acknowledgement line, the memory and its fact filter
   (and that saving really calls it), Premium emoji with the plain fallback,
-  `/navbat_xotira`, the JSON reply and dash removal. Checks 29-34 cover the behaviour
+  `/navbat_xotira`, the JSON reply, dash removal, and punctuation: the final full stop
+  goes, commas inside the text and code names (`main.jsx`, `my_list`) stay. Checks 29-34 cover the behaviour
   that makes it read as a person (2026-11-22):
   - delays switched off (`KUTISH_YOQIQ`, at the owner's request), with the human ranges
     checked when it is switched on;
@@ -283,7 +284,8 @@ Some are structural guards rather than feature tests, and they earn their keep o
   - silence for someone else's message, the owner's own reaction, an old reaction, a bot,
     another group, and while busy.
 
-  Mutation-tested 10/10, plus one deliberately doubled `nishon` check. Live counterparts:
+  Mutation-tested 10/10, plus one deliberately doubled `nishon` check. Check 38: the guide
+  is sent once and never damages the stored session. Live counterparts:
   `eval_navbat.py` (rules) and
   `eval_navbat_tabiiy.py` (blind judge).
 - `test_status_matn.py` — the status frame (2026-11-19). Every line-1 text is ≤ 26

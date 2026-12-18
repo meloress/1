@@ -948,10 +948,61 @@ async def navbat_xotira(message, command=None) -> None:
     await message.answer(matn if len(matn) <= 4000 else matn[:3990] + "…", parse_mode="HTML")
 
 
+QOLLANMA = (
+    "🟢 <b>Guruhda o'rningizga javob berish</b>\n\n"
+    "<b>Yoqish</b> — guruhda o'z akkauntingizdan yozing:\n"
+    "• <code>vexon, men kelguncha guruhda gaplashib tur</code>\n"
+    "• <code>vexon, guruhni qizitib tur, hazillash</code>\n"
+    "• <code>vexon, faqat dasturlash savollariga javob ber</code>\n"
+    "• <code>vexon, Aliga salom aytib qo'y</code>\n\n"
+    "<b>To'xtatish</b>\n"
+    "• <code>vexon to'xta</code> yoki guruhga o'zingiz oddiy xabar yozing\n"
+    f"• {NAVBAT_SOAT} soat yoki {MAX_JAVOB} ta javobdan keyin o'zi to'xtaydi\n"
+    "• bot yangilansa ham o'chadi, qayta yoqing\n\n"
+    "<b>Javob ostidagi belgi</b>\n"
+    "<code>vexon belgi o'chir</code> / <code>vexon belgi yoq</code>\n\n"
+    "<b>Shu botda</b>\n"
+    "/navbat — shu qo'llanma\n"
+    "/navbat_ulash — akkauntni QR bilan ulash\n"
+    "/navbat_xotira — odamlar haqida eslab qolganlari\n"
+    "/navbat_uzish — akkauntni uzish\n\n"
+    "<b>Bilib qo'ying</b>\n"
+    "• Pul va uchrashuv haqida va'da bermaslikka o'rgatilgan («keyin aniq "
+    "aytaman»), lekin bu AI: hisobotni ko'rib turing\n"
+    "• Jiddiy «botmisan?» deb so'rashsa, AI ekanini aytadi\n"
+    "• Navbat tugagach, kim nima yozgani shu yerga hisobot bo'lib keladi")
+
+
+async def navbat_yordam(message) -> None:
+    """/navbat — qo'llanma."""
+    await message.answer(QOLLANMA, parse_mode="HTML")
+
+
+async def qollanma_yubor() -> None:
+    """Qo'llanma egasiga BIR MARTA o'zi boradi (tiklanish.py, deploydan keyin;
+    egasi so'radi, 2026-12-18). Belgi ulanish yozuvida — alohida ustun shart
+    emas. ⛔️ Yozuv bor-u ochilmasa — tegilmaydi: ustidan yozish sessiyani
+    o'chirib yuborardi."""
+    if _CLIENT is None:
+        return
+    from core.loader import bot
+    from db import database
+    xom = await database.navbat_ulanish_ol()
+    d = ochir(xom)
+    if (xom and d is None) or (d or {}).get("qollanma"):
+        return
+    egasi = await database.get_superadmin_id()
+    if not egasi:
+        return
+    await bot.send_message(egasi, QOLLANMA, parse_mode="HTML")
+    await database.navbat_ulanish_yoz(shifrla({**(d or {}), "qollanma": 1}))
+
+
 def royxatdan_otkaz(dp) -> None:
     """main.py: admin handlerlaridan keyin, AI'dan OLDIN. Har biri `egami`
     (yoki `_PAROL`) filtri bilan — begona uchun bu buyruqlar mavjud emas."""
     from aiogram.filters import Command
+    dp.message.register(navbat_yordam, Command("navbat"), egami)
     dp.message.register(navbat_api, Command("navbat_api"), egami)
     dp.message.register(navbat_ulash, Command("navbat_ulash"), egami)
     dp.message.register(navbat_uzish, Command("navbat_uzish"), egami)

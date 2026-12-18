@@ -233,3 +233,8 @@ async def ishga_tushganda() -> None:
         await ozini_tekshir(tiklandi)
     except Exception:
         logger.exception("[Tiklanish] o'zini tekshirish yiqildi")
+    try:
+        from handlers import navbatchi
+        await navbatchi.qollanma_yubor()
+    except Exception as e:
+        logger.warning(f"[Navbat] qo'llanma yuborilmadi: {type(e).__name__}")

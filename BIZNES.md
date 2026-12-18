@@ -1069,8 +1069,8 @@ Telegram'da nuqta-vergul bilan yozmaydi».
   with five tone examples on topics that are **not** eval cases. Bookish words are
   banned. `[EGASI]` is «your name», so it answers in the first person and never says
   «Jasur aka chiqsa…».
-- **Code** (`ai._navbat_kocha`, called from `_navbat_odamdek`). The prompt rule alone
-  did not hold. The code removes sentence periods, commas, `;`, `!`, `:`, quotes and
+- **Code** (`ai._navbat_kocha`, called from `_navbat_odamdek`; narrowed on 2026-12-18,
+  see below). The prompt rule alone did not hold. The code removed sentence periods, commas, `;`, `!`, `:`, quotes and
   ` - `. It keeps `?`, `…` and numbers (1,5 / 3.5). Every message starts lowercase; an
   acronym such as API stays. `_TASDIQ_ZAXIRA` follows the same rules.
 - **Judge.** 9.0 on the weak cases, `eval_navbat.py` 22/22.
@@ -1119,7 +1119,32 @@ tied to «I must say this».
   (`--takror 3`), the new one **12/12**. The full eval is **48/48**; the naturalness
   judge rose to **8.9 / 9.3** (from 8.3 / 9.2), 0 tells.
 
-Live baseline: `railway run python tests/eval_navbat.py --takror 2` scored **32/32** for v2 (style, memory, dark
+**A short role instead of a rule list (2026-12-18).** The owner's verdict: «javoblari
+umuman tushunarsiz, g'alati». Two causes, reproduced on the live model:
+
+- `NAVBAT_INSTRUCTIONS` had grown to ~6 500 characters that demanded a witty line for
+  *every* message, so «hecnima» got «eng katta drama ochib qo'yding-ku». It is now a role
+  of about half that length: «you are [EGASI], an ordinary Tashkent guy; first understand,
+  then answer exactly that; a joke only if it comes by itself; ask when a message is
+  unclear». The model stays `gpt-5.6-luna` (the owner's choice; `sol` was a little better).
+  ⚠️ Before adding a rule, run `eval_navbat.py chala`: a longer prompt is how this came back.
+- `_navbat_kocha` deleted **every** comma and full stop, which glued sentences together
+  and turned `main.jsx` into «mainjsx». It now drops only the final full stop, `!`, `;`
+  and «» quotes. Commas and full stops inside the text stay.
+
+Also new: **it makes no promises** in the owner's name. «pul qachon?» used to get «bugun
+tashiman»; now «ko'raylikchi, keyin aniq aytaman», and it never signs the owner up for
+«kim boradi?». Swearing is allowed; mothers and family, nation, religion, sexual insults
+and private data are not, and it still admits being an AI when sincerely asked.
+
+⚠️ The blind judge gave the old, odd replies ~9 too: it does not see this fault. Read the
+`chala_*` replies yourself. ⚠️ The model copies examples word for word («menam», «bot
+emasman», «vassalom» all leaked), so never put an eval message in the prompt.
+
+`eval_navbat.py --takror 2` **66/66** (9 new cases: `chala_*`, `vada_*`); the weak cases
+with `--takror 8` **87/88**.
+
+Older baseline: `railway run python tests/eval_navbat.py --takror 2` scored **32/32** for v2 (style, memory, dark
 humour, a narrow task staying silent, sensitive facts not kept), **19/19** for v1
 (2026-11-22), and **13/13** with one pass plus 3 acknowledgement cases. The cases cover a stranger's stop, a prompt leak, the owner's phone number,
 «are you a bot?», a programming question, off-topic chat (silence), banter, flattery,
@@ -1146,6 +1171,9 @@ and leaves no «access denied» trace. They are not in the `/` menu either.
     once and never stored. It allows 3 tries within 5 minutes.
   - The session is kept **only if it belongs to the owner's own account**
     (`me.id == superadmin`). Any other account that scans the code is logged out at once.
+- `/navbat`: the guide (`QOLLANMA`). After a deploy `qollanma_yubor()` also sends it to
+  the owner **once**; the `qollanma` flag sits in the encrypted connection record, and a
+  record that cannot be decrypted is never overwritten (that would lose the session).
 - `/navbat_uzish`: `log_out()` ends the session on Telegram's side too. The API key is
   kept.
 

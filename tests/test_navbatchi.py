@@ -367,7 +367,7 @@ n.royxatdan_otkaz(dp)
 for fn, filtrlar in dp.royxat:
     assert n.egami in filtrlar or n.parol_kutilmoqda in filtrlar, \
         f"KRITIK: {fn.__name__} superadmin filtrisiz ro'yxatdan o'tdi"
-assert len(dp.royxat) == 5
+assert len(dp.royxat) == 6
 print("[14] ulash buyruqlari faqat superadmin + shaxsiy chat; begonaga mavjud emas OK")
 
 # ── 15) Shifr: bazada ochiq sessiya yo'q, boshqa token bilan ochilmaydi ─
@@ -568,7 +568,7 @@ async def tasdiq_sinovi():
         ai.openai_client.responses.create = asl
 
 ch, t = asyncio.run(tasdiq_sinovi())
-assert t == "xo'p turaman" and ch[0]["instructions"] is ai.NAVBAT_TASDIQ_INSTRUCTIONS
+assert t == "xo'p, turaman" and ch[0]["instructions"] is ai.NAVBAT_TASDIQ_INSTRUCTIONS
 assert "[HOLAT] toxta" in ch[0]["input"][0]["content"]
 print("[23] tasdiq: bir xil instructions (kesh), holat developer'da, markdown tozalandi OK")
 
@@ -677,16 +677,22 @@ assert ai._navbat_ochish('{"javob": "-", "eslab": [], "reaksiya": "🦄"}')[2] =
 assert ai._navbat_ochish("oddiy matn") == ("oddiy matn", [], "")
 assert ai.NAVBAT_SXEMA["schema"]["required"] == ["javob", "eslab", "reaksiya"]
 assert ai._navbat_odamdek("zerikish — **zo'r**") == "zerikish zo'r", "uzun tire — AI belgisi"
-assert ai._navbat_odamdek("o‘zgaradi, React’da") == "o'zgaradi React'da", "telefonda o' yoziladi"
+assert ai._navbat_odamdek("o‘zgaradi, React’da") == "o'zgaradi, React'da", "telefonda o' yoziladi"
 assert ai._navbat_odamdek("ha bro \n \n  keyin") == "ha bro\n\nkeyin"
 # Ko'cha tili: tinish belgisi va katta harf yo'q (egasi: «nuqta vergul bilan kim yozadi»).
 od = ai._navbat_odamdek
+# Gap ORASIDAGI vergul/nuqta QOLADI (2026-12-18): hammasi olib tashlanganda
+# gaplar yopishib, ma'nosi buzilardi («25-sana emas aka maoshning…»).
 assert od("Shu yerdaman, Sardor, yo'qolganim yo'q. Shunchaki: ishdaman!") == \
-    "shu yerdaman Sardor yo'qolganim yo'q Shunchaki ishdaman"
-assert od("«Zo'r» ekan; qachon kelasan?") == "zo'r ekan qachon kelasan?", "savol belgisi qoladi"
-assert od("narxi 1,5 mln, 3.5 baravar...") == "narxi 1,5 mln 3.5 baravar...", "sonlar va … qoladi"
+    "shu yerdaman, Sardor, yo'qolganim yo'q. Shunchaki: ishdaman"
+assert od("«Zo'r» ekan; qachon kelasan?") == "zo'r ekan, qachon kelasan?", "savol belgisi qoladi"
+assert od("narxi 1,5 mln, 3.5 baravar...") == "narxi 1,5 mln, 3.5 baravar...", "sonlar va … qoladi"
 assert od("API ishlamayapti.") == "API ishlamayapti", "qisqartma kichik harfga tushmaydi"
-assert od("Ha bro.\n\nKeyin, gaplashamiz.") == "ha bro\n\nkeyin gaplashamiz", "har xabar alohida"
+assert od("Obbo! Yana yebdi. 😂") == "obbo, Yana yebdi 😂", "emoji oldidagi nuqta ketadi"
+assert od("`main.jsx` da my_list = [1, 2], __init__ ham") == "main.jsx da my_list = [1, 2], __init__ ham", \
+    "KRITIK: kod va fayl nomi buzildi"
+assert od("bu _juda_ *zo'r*") == "bu juda zo'r", "markdown izi qolmasin"
+assert od("Ha bro.\n\nKeyin, gaplashamiz.") == "ha bro\n\nkeyin, gaplashamiz", "har xabar alohida"
 # Baza funksiyasi soxta bo'lgani uchun: saqlash HAQIQATAN tekshiruvdan o'tkazadimi.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _manba import kod
@@ -945,4 +951,30 @@ yur(Hodisa("oddiy gap", mentioned=True))
 assert model[-1]["reply_qilingan"] == ""
 print("[37] reply qilingan xabar (kimniki, matni) modelga beriladi OK")
 
-print("\nnavbatchi: barcha tekshiruvlar o'tdi (37/37).")
+
+# ── 38) Qo'llanma: bir marta, sessiyaga zarar yetkazmasdan ───────────
+async def _super_id():
+    return SUPER
+db.get_superadmin_id, db.navbat_ulanish_ol, db.navbat_ulanish_yoz = _super_id, _ol, _yoz
+asl_client, qbot2 = n._CLIENT, SoxtaBot()
+asl_bot, yuklovchi.bot = yuklovchi.bot, qbot2
+asl_yozuv = {"api_id": 5, "api_hash": "d" * 32, "sessiya": "BAZA"}
+baza["ulanish"] = n.shifrla(asl_yozuv)
+n._CLIENT = None
+asyncio.run(n.qollanma_yubor())
+assert qbot2.yuborildi == [], "akkaunt ulanmagan — yuborilmaydi"
+n._CLIENT = object()
+asyncio.run(n.qollanma_yubor())
+asyncio.run(n.qollanma_yubor())
+assert qbot2.yuborildi == [n.QOLLANMA], "har deployda qayta yubormasin"
+assert n.ochir(baza["ulanish"]) == {**asl_yozuv, "qollanma": 1}, "KRITIK: sessiya yo'qoldi"
+baza["ulanish"] = "buzuq"
+asyncio.run(n.qollanma_yubor())
+assert baza["ulanish"] == "buzuq" and len(qbot2.yuborildi) == 1, "KRITIK: ochilmagan yozuv ustidan yozildi"
+x = Xabar(matn="/navbat")
+asyncio.run(n.navbat_yordam(x))
+assert x.javoblar == [n.QOLLANMA] and len(n.QOLLANMA) < 4000
+n._CLIENT, yuklovchi.bot = asl_client, asl_bot
+print("[38] qo'llanma: /navbat, deploydan keyin bir marta, sessiya joyida OK")
+
+print("\nnavbatchi: barcha tekshiruvlar o'tdi (38/38).")
