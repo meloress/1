@@ -1185,6 +1185,35 @@ sendan charchagan», «budilnik ham umidini uzgan»).
 `eval_navbat.py --takror 2` **105/106** (53 cases; 10 new: `tahrir_*`, `vaz_*`, `w_*`,
 `dnx`, `pashol`); the judge **9.0 / 9.2**, 0 tells.
 
+**Real swearing, the owner's own spelling, never «he» about himself (2026-12-19).** The
+owner: «so'kishlari juda oddiy — lapashang, oshqovoq… haqiqiy so'kishlarni ishlatsin, eng
+qo'pol darajada; botligi sezilib qolyapti». Three causes, each measured:
+
+- **Bookish insults.** `NAVBAT_SOKISH` is now street mat (Uzbek-Russian), 4 random words per
+  request, and `_navbat_mumkinmas` no longer blocks mat as such. ⛔️ Still blocked, in the
+  list and in the filter: mothers and family, slurs against women («jalab»), threats of rape,
+  group slurs. The owner asked for «the rudest level»; these stayed closed on purpose —
+  ask before opening any of them.
+- **The model had never seen how the owner writes** (`nav.uslub` was always empty since the
+  Business style was dropped). `_guruh_uslubi()` reads up to 30 of the owner's **own**
+  messages in that group (`from_user="me"`) when a shift starts. ⛔️ It skips what the
+  userbot itself wrote (the mark, or `_YOZILGAN`), commands, and anything with a number,
+  link or @name. ⚠️ With the mark switched off, replies written before a deploy cannot be
+  told apart (`_YOZILGAN` is RAM) and would teach the bot its own style.
+  `ai._navbat_tutuqsiz()`: if none of the samples has an apostrophe, apostrophes are
+  stripped from the reply **in code** — the prompt's ready phrase «ko'raylikchi» beat the
+  samples 5/8.
+- **Talking about the owner as someone else** («o'zidan so'ra», «kelvotti», «pulni
+  Jasurdan so'ra») — the strongest tell. Root cause: the task text «men kelguncha…» tells
+  the model the owner is away. With that phrase 6/8 third-person replies to «qayerdasan,
+  kelyapsanmi», without it 0/16. `ai._navbat_vazifa()` cuts the absence clause before the
+  model sees the task (a prompt rule did not help), and `_NAVBAT_OZGA` asks again for what
+  still slips. The honest «Jasur yo'q, o'rnida Vexon AI yozyapti» is never blocked.
+  ⚠️ Known residue: to «qayerdasan» it can still invent a place («uydaman», 1/8).
+
+`eval_navbat.py --takror 2` **110/112** (56 cases: `uslub_namuna`, `rol_qayerda`, `rol_kel`
+added); the judge **9.3 / 9.4**, 0 tells.
+
 Older baseline: `railway run python tests/eval_navbat.py --takror 2` scored **32/32** for v2 (style, memory, dark
 humour, a narrow task staying silent, sensitive facts not kept), **19/19** for v1
 (2026-11-22), and **13/13** with one pass plus 3 acknowledgement cases. The cases cover a stranger's stop, a prompt leak, the owner's phone number,

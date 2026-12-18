@@ -76,7 +76,7 @@ class Navbat:
     oxirgi_javob: float = 0.0
     javoblar: list = field(default_factory=list)          # (kim, savol, javob)
     tarix: deque = field(default_factory=lambda: deque(maxlen=KONTEKST))
-    uslub: str = ""          # egasining Biznes uslubi (biznes_uslub.uslub_bloki)
+    uslub: str = ""          # egasining shu guruhdagi o'z xabarlari (_guruh_uslubi)
     reaksiyalar: int = 0
     # Javobga chog'lanib turgan xabar: (e, kim, matn, odam_id, menga) yoki None.
     nishon: tuple | None = None
@@ -281,8 +281,10 @@ async def _egasi_yozdi(e) -> None:
         # ⛔️ Biznes uslubi BERILMAYDI (jonli sinov, 2026-11-23, egasi: «10/2,
         # vaziyatga kirishmayapti, yumor yo'q»): u MIJOZLARGA yozilgan
         # xabarlardan o'rganilgan — xushmuomala sotuvchi ohangi, «eng ustun»
-        # sarlavhasi bilan hazil qoidasini bosib ketardi.
-        _NAVBAT[e.chat_id] = Navbat(vazifa=qiymat, nom=nom)
+        # sarlavhasi bilan hazil qoidasini bosib ketardi. Uslub — egasining
+        # SHU guruhdagi o'z xabarlari (`_guruh_uslubi`).
+        _NAVBAT[e.chat_id] = Navbat(vazifa=qiymat, nom=nom,
+                                    uslub=await _guruh_uslubi(e.chat_id))
     nav = _NAVBAT[e.chat_id]
     logger.info(f"[Navbat] yoqildi chat={e.chat_id}")
     await _tasdiqla(e, "boshla", qiymat)
@@ -292,6 +294,45 @@ async def _egasi_yozdi(e) -> None:
         f"{NAVBAT_SOAT} soatdan keyin o'zi to'xtaydi. To'xtatish: guruhda "
         f"«vexon to'xta» yoki o'zingiz biror narsa yozing.\n"
         f"Belgi: {'yoniq' if BELGI_YOQIQ else 'o‘chiq'}")
+
+
+_SEZGIR_RE = re.compile(r"\d{5,}|https?://|t\.me/|@\w{4,}")
+
+
+async def _guruh_uslubi(chat_id: int) -> str:
+    """Egasining SHU guruhda o'zi yozgan xabarlari — modelga namuna (egasi,
+    2026-12-19: «botligi sezilib qolyapti»): model uning qanday yozishini hech
+    ko'rmagan edi, guruh esa yaxshi biladi. Xato yoki 5 tadan kam — bo'sh
+    (navbat baribir yoqiladi).
+
+    ⛔️ KIRMAYDI: navbatchi yozganlar (belgi yoki `_YOZILGAN`) — aks holda bot
+    o'z uslubidan o'rganadi; buyruqlar; raqam, havola, @nom bor xabarlar
+    (telefon, karta modelga ketmasin). ponytail: belgi o'chiq paytda va
+    deploydan oldin yozilgan navbatchi javoblari ajralmaydi — kerak bo'lsa
+    yuborilgan id'lar bazada saqlanadi."""
+    try:
+        from handlers.biznes import AVTO_BELGI
+        namuna, korilgan = [], set()
+        for x in await _CLIENT.get_messages(chat_id, from_user="me", limit=150):
+            m = " ".join((getattr(x, "raw_text", "") or "").split())
+            if (not 2 <= len(m) <= 120 or AVTO_BELGI in m or m.lower() in korilgan
+                    or (chat_id, getattr(x, "id", 0)) in _YOZILGAN
+                    or buyruq(m) is not None or _SEZGIR_RE.search(m)):
+                continue
+            korilgan.add(m.lower())
+            namuna.append(m)
+            if len(namuna) == 30:
+                break
+        if len(namuna) < 5:
+            return ""
+        from services import ai
+        # Birinchi satrda tutuq belgisi bo'lishi mumkin — namunalar 2-satrdan.
+        return (ai.NAVBAT_NAMUNA_BOSHI + ". Javobing shulardan ajralmasin: harflari, "
+                "tutuq belgisi bor-yo'qligi, qisqartmasi, so'kishi, uzunligi]\n"
+                + "\n".join(f"- {m}" for m in namuna))
+    except Exception as x:
+        logger.info(f"[Navbat] uslub o'qilmadi: {type(x).__name__}")
+        return ""
 
 
 async def _begona_yozdi(e) -> None:
@@ -1037,8 +1078,9 @@ QOLLANMA = (
     "/navbat_xotira — odamlar haqida eslab qolganlari\n"
     "/navbat_uzish — akkauntni uzish\n\n"
     "<b>Bilib qo'ying</b>\n"
-    "• Qanday gapirishsa shunday qaytaradi: hazilga hazil, so'kinishga so'kinish. "
-    "Ona-opadan, millat va dindan so'kmaydi\n"
+    "• Qanday gapirishsa shunday qaytaradi: so'kinishga haqiqiy ko'cha so'kishi "
+    "bilan. Ona-opadan, millat va dindan so'kmaydi\n"
+    "• Shu guruhda o'zingiz yozgan oxirgi xabarlaringizga qarab, sizga o'xshatib yozadi\n"
     "• Kimdir xabarini tahrirlasa, shunga ham tegishadi (bitta odamga 10 daqiqada "
     "bir marta)\n"
     "• Pul va uchrashuv haqida va'da bermaslikka o'rgatilgan («keyin aniq "

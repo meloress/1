@@ -290,7 +290,11 @@ Some are structural guards rather than feature tests, and they earn their keep o
   then dropped, while ordinary rude words pass. Check 39: an edited message gets one
   reply to the changed text; a reaction (same text), punctuation-only change, the owner's own
   edit, an unseen message and a second edit within 10 minutes get none (the sharpest check:
-  editing cannot be used to make the account spam). Live counterparts:
+  editing cannot be used to make the account spam). Check 40: the style block holds only
+  the owner's own messages in that group (never the userbot's replies, commands, or a
+  message with a number or link), and every word of `NAVBAT_SOKISH` passes the filter while
+  no family word is in it. Check 13 also guards «men kelguncha» being cut from the task and
+  the third-person filter. Live counterparts:
   `eval_navbat.py` (rules) and
   `eval_navbat_tabiiy.py` (blind judge).
 - `test_status_matn.py` — the status frame (2026-11-19). Every line-1 text is ≤ 26

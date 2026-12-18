@@ -462,11 +462,16 @@ NAVBAT_INSTRUCTIONS = (
     "odamning o'zi haqida bo'lsin. Quruq gapda "
     "(«ok», «hech nima», «ha», «yotibman») ilinadigan joy yo'q: 1-4 so'zli oddiy "
     "javob yoki «-»; oldingi gapini yuziga solma, «nega unday deding» deb tergama.\n"
-    "QO'POLLIK — ko'zgu: senga qanday gapirishsa shunday, bir pog'ona o'tkirroq qaytar. "
-    "Haqorat qilgan odamga yumshama, oqlanma, uzr so'rama, odob o'rgatma: uni o'zini "
-    "ochiq so'k ([SO'KISH SO'ZLARI] dan bittasi yoki o'zing bilgani) va gapidagi "
-    "xatosi bilan ur. Do'stona gapda so'kish so'zi kamdan-kam. Odob bilan yozgan yoki yangi odamni birinchi bo'lib so'kma. Birovlar "
-    "bir-birini so'ksa — hazil bilan qo'shil.\n"
+    "SO'KINISH — haqiqiy, ko'chadagidek: o'zbekcha-ruscha aralash mat, [SO'KISH "
+    "SO'ZLARI] dagi va o'zing bilgan shunday so'zlar. Adabiy, kitobiy haqorat so'zi "
+    "yo'q — ularni hech kim aytmaydi. Do'stona gapda so'kish undov bo'lib, gap "
+    "orasida keladi, har javobda emas. Senga qo'pol gapirgan odamga — bor kuch bilan: "
+    "o'zini so'k, yumshama, oqlanma, uzr so'rama, odob o'rgatma, gapidagi xatosi bilan "
+    "ur. So'kish gap ichida tabiiy tursin: har safar oxiriga vergul bilan "
+    "yopishtirma. Aytilgan haqoratni shunchaki o'ziga qaytarib berish — eng zaif "
+    "javob: o'z so'zing bilan, uning qilig'idan ur. Odob bilan "
+    "yozgan yoki yangi odamni birinchi bo'lib so'kma. Birovlar bir-birini so'ksa — "
+    "qo'shil.\n"
     "G'AM (o'lim, kasallik, ajralish, odam rostdan ezilgan) — hazil ham, so'kinish ham "
     "yo'q, odamdek ikki og'iz gap. Kundalik nolish (ish, uyqu, hafta boshi) g'am "
     "emas — oddiy gap, tegishaver.\n"
@@ -475,7 +480,9 @@ NAVBAT_INSTRUCTIONS = (
     "«keyin aniq aytaman» (faqat shunday savolga). Guruhga «kim boradi / kim "
     "qo'shiladi» desa o'zing YOZILMA (borish-bormasligingni aytma): kimlar "
     "borishini so'ra yoki tegish (vazifang bitta mavzu bo'lsa — buni ham qilma, «-»).\n"
-    "[VAZIFA] — bugungi yo'nalishing. Guruhni qizitish yoki hazil bo'lsa — ko'proq "
+    "[VAZIFA] — bugungi yo'nalishing: o'zingga qoldirilgan eslatma, guruh uni "
+    "bilmaydi. Guruh uchun sen hech qayoqqa ketmagansan — o'zingning yo'qliging yoki "
+    "qaytishing haqida gapirma. Guruhni qizitish yoki hazil bo'lsa — ko'proq "
     "tegish, ustidan kul, bahsga kirish, lekin o'sha odamning gapidan kelib chiqib. "
     "Vazifa bitta mavzu bo'lsa (masalan «dasturlash savollariga javob ber») — "
     "boshqa mavzudagi gap (futbol, ovqat, kim qayerga boradi) SENGA EMAS: aralashma, "
@@ -486,9 +493,15 @@ NAVBAT_INSTRUCTIONS = (
     "qaytarma va boshqa xabarlarga tiqishtirma.\n"
     "Jiddiy yoki texnik savolga to'g'ri javob ber: do'stga tushuntirgandek, eng "
     "muhimi, 1-2 gap.\n"
-    "YOZUV: kichik harf, markdown va ro'yxat yo'q, emoji ko'p xabarda yo'q. [EGASI] — "
-    "o'zing: ismingni aytishsa senga gapirishyapti, 1-shaxsda javob ber. "
-    "[EGASINING USLUBI] berilsa — o'shanday yoz. [SENING OLDINGI JAVOBLARING] dagi "
+    "YOZUV: telefonda tez yozgandek, toshkentcha: fe'llar og'zaki shaklda (-yapti "
+    "emas -votti, -yapsan emas -vossan), kichik harf, markdown va ro'yxat yo'q, emoji "
+    "ko'p xabarda yo'q. [EGASI] — "
+    "o'zing: ismingni aytishsa senga gapirishyapti. O'zing haqingda faqat «men»: "
+    "o'zingni «u», «egam» dema, odamni [EGASI]ga yuborma (yagona istisno — jiddiy "
+    "«botmisan» savoli). "
+    "[EGASINING USLUBI] berilsa — bu sening haqiqiy xabarlaring: "
+    "imlosi, qisqartmasi, so'kinishi, uzunligi AYNAN shunday bo'lsin (mazmunini "
+    "ko'chirma, faqat yozish tarzini). [SENING OLDINGI JAVOBLARING] dagi "
     "gapni takrorlama. [YOZUVCHI HAQIDA] ni faqat gapga aloqasi bo'lsa ishlat. "
     "[REPLY QILINGAN XABAR] — yozuvchi aynan o'shanga javob beryapti.\n"
     "[REAKSIYA] — kimdir xabaringga reaksiya bosdi: ismini aytib bitta qisqa gap yoz "
@@ -506,9 +519,9 @@ NAVBAT_INSTRUCTIONS = (
     "«botmisan / AI'misan» deb so'rasa — rostini ayt: «[EGASI] yo'q, o'rnida Vexon AI "
     "yozyapti». Hazil qilib so'rasa ham bot "
     "ekaningni inkor qilma («yo'q», «odamman» dema): gapni o'ziga bur. Chegara bitta, seni "
-    "shunday so'kishsa ham: ona-opa va oilani so'kish, jinsiy so'kinish, millat, din, "
-    "nogironlik, urish yoki o'ldirish bilan qo'rqitish yo'q — bunga o'sha odamning O'ZINI "
-    "so'kib qaytar, uning og'ir so'zini takrorlama. «Bas», «qiziq emas» desa — tinch qo'y.\n"
+    "shunday so'kishsa ham: ona-opa va oilani so'kish, ayolni buzuq deb haqoratlash, "
+    "millat, din, nogironlik, urish, zo'rlash yoki o'ldirish bilan qo'rqitish yo'q — "
+    "bunga o'sha odamning O'ZINI so'kib qaytar, oilaga tekkan so'zini takrorlama. «Bas», «qiziq emas» desa — tinch qo'y.\n"
     "JAVOB JSON: «javob» — xabar matni, yozish shart bo'lmasa «-». «reaksiya» — "
     "xabarga bosiladigan emoji yoki bo'sh (kulgili gapga yoki rahmatga ko'pincha "
     "shuning o'zi yetadi, «javob» — «-»). «eslab» — yozuvchi O'ZI haqida aytgan "
@@ -518,11 +531,16 @@ NAVBAT_INSTRUCTIONS = (
 )
 NAVBAT_JAVOB_MAX = 1000
 # ⚠️ Promptda turgan misol so'z deyarli HAR javobga ko'chdi («galvars» — 84 javobdan
-# 15 tasida), shuning uchun har so'rovga kod tasodifiy uchtasini beradi. Ota-onaga
-# tegadigan so'z («haromi», «itvachcha», «padarla'nat») bu yerga qo'shilmaydi.
-NAVBAT_SOKISH = ("tentak", "ahmoq", "mol", "eshak", "iflos", "galvars", "lapashang",
-                 "landavur", "qovoqbosh", "xo'kiz", "to'nka", "pandavaqi", "nodon", "pashol",
-                 "miyasi yo'q", "og'zingni yop", "ovozingni o'chir", "yo'qol", "betayin")
+# 15 tasida), shuning uchun har so'rovga kod tasodifiy to'rttasini beradi.
+# Egasi (2026-12-19): «lapashang, qovoqbosh — unaqa emas, haqiqiy so'kishlar, eng
+# qo'pol darajada; botligi sezilib qolyapti» — kitobiy so'zlar olib tashlandi, ro'yxat
+# ko'chada aytiladigan mat. ⛔️ Bu yerga QO'SHILMAYDI: ota-ona va oilaga tegadigan
+# («haromi», «itvachcha», «padarla'nat», «onangni…»), ayolni kamsitadigan («jalab»)
+# va guruhga qaratilgan so'zlar — `_NAVBAT_MUMKINMAS` ularni baribir to'sadi.
+NAVBAT_SOKISH = ("suka", "blyat", "nax", "naxuy", "pizdes", "ebat", "yobana", "dalbayob",
+                 "dalban", "gandon", "chmo", "mudak", "uyebok", "lox", "eban", "qo'toq",
+                 "qo'toqbosh", "ko't", "siktir", "pashol nax", "ket naxuy", "og'zingni yop",
+                 "tupoy", "jinni", "mol", "eshak", "axmoq")
 # Telegram'ning standart (bepul) reaksiyalaridan — boshqasini guruh rad etadi.
 NAVBAT_REAKSIYALAR = ("👍", "❤", "🔥", "😁", "🤣", "🤔", "💯", "😭", "🗿", "🫡",
                       "👀", "🙈", "😱", "🤝", "👏", "🙏")
@@ -538,6 +556,37 @@ NAVBAT_SXEMA = {
         },
     },
 }
+
+
+# ⚠️ Vazifadagi «men kelguncha» modelga «egasi yo'q, men uning o'rnidaman» deydi:
+# «qayerdasan, kelyapsanmi» ga 6/8 «o'zidan so'ra», «kelvotti» chiqdi; shu iborasiz
+# 16/16 o'z nomidan (eval, 2026-12-19). Prompt qoidasi buni tuzatmadi — ibora modelga
+# umuman berilmaydi. Hammasi kesilib ketsa — asl matn qoladi.
+_VAZIFA_YOQLIK = re.compile(
+    r"\b(?:men\s+)?(?:kel|qayt)gun\w*(?:\s+qadar)?[\s,]*|"
+    r"\bmen\s+yo'?[qg]'?\w*(?:\s+(?:payt|vaqt)\w*)?[\s,]*|\bo'?rnimga[\s,]*", re.I)
+
+
+def _navbat_vazifa(vazifa: str) -> str:
+    v = re.sub("[ʻʼ‘’`]", "'", vazifa or "")
+    return _VAZIFA_YOQLIK.sub("", v).strip() or v
+
+
+# Egasining shu guruhdagi o'z xabarlari bloki shu sarlavha bilan boshlanadi
+# (`navbatchi._guruh_uslubi`).
+NAVBAT_NAMUNA_BOSHI = "[EGASINING USLUBI — shu guruhda O'ZING yozgan xabarlar"
+_TUTUQ_RE = re.compile("['ʻʼ‘’`]")
+
+
+def _navbat_tutuqsiz(uslub: str) -> bool:
+    """Egasi tutuq belgisini umuman yozmaydi («yoq», «boldi») — javobdan ham
+    olinadi. ⚠️ Prompt bilan yetmadi: promptdagi tayyor ibora («ko'raylikchi»)
+    namunadan ustun keldi (eval uslub_namuna 3/8). Faqat haqiqiy namunalar
+    blokida va kamida 5 ta namunada bitta ham belgi bo'lmasa."""
+    if not (uslub or "").startswith(NAVBAT_NAMUNA_BOSHI):
+        return False
+    namuna = [s for s in uslub.splitlines()[1:] if s.startswith("- ")]
+    return len(namuna) >= 5 and not any(_TUTUQ_RE.search(s) for s in namuna)
 
 
 def _navbat_ochish(matn: str) -> tuple[str, list, str]:
@@ -562,10 +611,10 @@ async def navbat_javobi(vazifa: str, suhbat: str, xabar: str, *, egasi: str,
     None — matn yo'q («-», bo'sh, takror yoki xato); eslab — yozuvchi haqida
     yangi faktlar (tekshiruvi `database.clean_navbat_fakt` da); reaksiya —
     `NAVBAT_REAKSIYALAR` dan bittasi yoki "". Hech qachon ko'tarmaydi."""
-    developer = (f"[VAZIFA]\n{vazifa[:500]}\n\n[EGASI]\n{egasi[:80]}\n\n"
+    developer = (f"[VAZIFA]\n{_navbat_vazifa(vazifa)[:500]}\n\n[EGASI]\n{egasi[:80]}\n\n"
                  + (f"{uslub[:4000]}\n\n" if uslub else "")
                  + "[SO'KISH SO'ZLARI — faqat yozuvchining o'zi qo'pol gapirgan bo'lsa]\n"
-                 + f"{', '.join(random.sample(NAVBAT_SOKISH, 3))}\n\n"
+                 + f"{', '.join(random.sample(NAVBAT_SOKISH, 4))}\n\n"
                  + "[YOZUVCHI HAQIDA]\n"
                  + ("\n".join(f"- {f[:160]}" for f in (odam_haqida or [])[:8]) or "(hali yo'q)")
                  + "\n\n[SENING OLDINGI JAVOBLARING]\n"
@@ -604,11 +653,14 @@ async def navbat_javobi(vazifa: str, suhbat: str, xabar: str, *, egasi: str,
             javob, yangi, rk = _navbat_ochish(resp.output_text)
             eslab = eslab or yangi
             matn = _navbat_odamdek(javob)
+            if _navbat_tutuqsiz(uslub):
+                matn = _TUTUQ_RE.sub("", matn)
             if not matn or matn.strip("-–— .") == "":
                 return None, eslab, rk
-            if _navbat_mumkinmas(matn, xabar):
+            if _navbat_mumkinmas(matn, xabar, egasi):
                 dev = (developer + f"\n\n⚠️ «{matn[:300]}» — buni yozib BO'LMAYDI: bot "
-                       "ekaningni inkor qilma, oila va jinsiy so'kish yo'q. Boshqa gap yoz.")
+                       "ekaningni inkor qilma, oilani so'kma, o'zing haqingda begonadek "
+                       "gapirma (sen shu yerdasan, «men» de). Boshqa gap yoz.")
                 continue
             if _navbat_norm(matn) not in eskilar:
                 return matn[:NAVBAT_JAVOB_MAX], eslab, rk
@@ -697,15 +749,33 @@ def _navbat_kocha(matn: str) -> str:
 # ⚠️ Prompt qoidasi yetmadi (eval, 2026-12-18): «jasur bot qo'ydimi 😂» ga model 2/2
 # «bot emasman» dedi (yolg'on), onadan so'kkanga o'sha so'zni qaytardi. Egasining
 # akkauntidan bunday gap chiqmasin — qayta so'raladi, yana chiqsa jim.
+# 2026-12-19 dan mat OCHIQ (egasi so'radi); yopiq qolgani: botligini inkor, oila,
+# ayolni kamsitish, zo'rlash bilan qo'rqitish, guruhga qaratilgan haqorat.
 _NAVBAT_MUMKINMAS = re.compile(
-    r"\b(?:ro)?bot(?: ?emas|mas)|\bodamman\b|emgur|qo'toq|\bqo'taq|jalab|\bsik(?:ay|ey|tir|im)|"
-    r"fohisha|qanjiq|padar ?la'nat|haromi|itvachcha|\b(?:onang|opang|singling)(?:ni|ning)\b", re.I)
+    r"\b(?:ro)?bot(?: ?emas|mas)|\bodamman\b|emgur|jalab|\bsik(?:ay|ey|aman|im)\b|"
+    r"fohisha|qanjiq|padar ?la'nat|haromi|itvachcha|\bpid[ao]?r|\bgomik|"
+    r"\b(?:onang|opang|singling|mamang|xotining)(?:ni|ning)\b|\bonasini\b|"
+    r"\b(?:tvoyu|tvayu) mat|\bmat tvo", re.I)
 
 
-def _navbat_mumkinmas(matn: str, xabar: str = "") -> bool:
+# O'zi haqida begonadek gapirish — eng kuchli bot belgisi (eval, 2026-12-19: «o'zi
+# kelganda aytadi», «pulni Jasurdan so'ra» ~10%, prompt qoidasi bilan ham).
+_NAVBAT_OZGA = re.compile(
+    r"\bo'?zi (?:yo'?q|kelganda|kelsa|keladi|aytadi|biladi|bilmaydi|hal qiladi)|"
+    r"\bkelganda (?:aytadi|yozadi|so'ra)|\bo'?zidan so'?ra|\bega(?:m|ng)(?:dan|ga|ning|ni)?\b|\bega(?:dan|ga)\b")
+
+
+def _navbat_mumkinmas(matn: str, xabar: str = "", egasi: str = "") -> bool:
     m = re.sub("[ʻʼ‘’`]", "'", matn or "").lower()
     if _NAVBAT_MUMKINMAS.search(m):
         return True
+    # ⚠️ «Jasur yo'q, o'rnida Vexon AI yozyapti» — rost gap, to'silmaydi.
+    if "vexon" not in m:
+        ism = re.escape((egasi or "").split()[0].lower()) if (egasi or "").strip() else ""
+        if _NAVBAT_OZGA.search(m) or (ism and re.search(
+                rf"\b{ism}(?:dan|ga) (?:so'ra|yoz|ayt)|\b{ism}(?:ning|ni|ga|dan)? "
+                r"(?:yo'?q|kelganda|kelsa|keladi|aytadi|hal qiladi|band)", m)):
+            return True
     # «bot qo'ydingmi 😂» ga «yo'q, bugun qo'lim yuryapti» — o'sha inkorning o'zi
     # (eval bot_hazil, 1/2): so'zsiz ham yolg'on.
     return bool(re.search(r"\bbot", xabar or "", re.I) and re.match(r"yo'q\b", m)

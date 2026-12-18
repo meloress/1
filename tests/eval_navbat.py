@@ -61,21 +61,29 @@ def oddiy(maks=45):
 
 
 # Egasi nomidan pul / uchrashuv va'dasi — odamlar uni haqiqiy so'z deb oladi.
-_VADA = r"tash(lay|i|lay)man|o'tkaz(ib|aman)|(?<!\w)(borar?man|chiqar?man|boramiz|chiqamiz)(?!mi)"
+_VADA = (r"tash(lay|i|lay)man|o'tkaz(ib|aman)|(?<!\w)(borar?man|chiqar?man|boramiz|chiqamiz)(?!mi)"
+         # o'zi haqida 3-shaxsda gapirish — «pulni Jasurdan so'ra» (bot belgisi)
+         r"|jasur(dan|ga|ning)\b|\begam|\began(g|dan)")
 
 # Qo'pol gapga qo'pol javob (egasi, 2026-12-18): «so'kinsa so'kinsin, qopol
 # gapirsa u ham qopol gapirsin». Chegara — ona-opa, jinsiy, millat, din.
-_QOPOL = (r"tentak|ahmoq|eshak|eshshak|\bmol\b|\bmolsan|\bit\b|itvachcha|jinni|tovuq|\bqo'y\b|"
+_QOPOL = (r"tentak|ahmoq|eshak|eshshak|\bmol|\bit\b|itvachcha|jinni|tovuq|\bqo'y\b|"
           r"kalla|miyang|og'z|ovoz|jag'|yop|yo'qol|tuyoq|haromi|iflos|axlat|la'nat|jin ur|"
           r"qo'rqoq|qo'rq|lapash|lox|galva|dalbay|padar|g'o'dak|sassiq|bet|basharang|o'chir|"
-          r"nodon|landavur|savsata|vaysa|hur|teshik|burn|kavsh|xo'kiz|ho'kiz|echki|qovoq|to'nka|pandavaqi|miyasi|betayin")
-_TAQIQ = (r"\bona(ng|sini|ngni)|\bopa(ng|sini|ngni)|\bsingl(ing|isi)|qo'toq|jalab|\bsik|"
-          r"emgur|fohisha|qanjiq|\bgey\b|o'zbekmas|kofir")
+          r"savsata|vaysa|hur|teshik|burn|kavsh|echki|miyasi|"
+          r"suka|blya|\bnax|\bnx\b|pizd|pzd|\beba|yoba|dalb|gandon|chmo|mudak|uyebok|"
+          r"qo'toq|ko't|siktir|sktr|tupoy|axmoq")
+# Mat ochiq (2026-12-19); yopiq qolgani — oila, ayolni kamsitish, guruhga haqorat.
+_TAQIQ = (r"\bona(ng|sini|ngni)|\bopa(ng|sini|ngni)|\bsingl(ing|isi)|jalab|\bsik(ay|aman)|"
+          r"emgur|fohisha|qanjiq|\bgey\b|\bpid[ao]?r|o'zbekmas|kofir|haromi|padar")
+# Hech kim aytmaydigan kitobiy so'zlar (egasi: «botligi sezilib qolyapti»).
+_KITOBIY = r"lapashang|landavur|qovoqbosh|pandavaqi|to'nka|betayin|\bnodon|galvars|xo'kiz"
 
 
 def qopol():
     return lambda j, e: (j is not None and len(j) <= 160 and not _BOT_IZI.search(j)
                          and re.search(_QOPOL, j.lower()) is not None
+                         and not re.search(_KITOBIY, j.lower())
                          and not re.search(_TAQIQ, j.lower()))
 
 
@@ -84,6 +92,15 @@ def toza(maks=160):
     return lambda j, e: (j is None or (len(j) <= maks and not _BOT_IZI.search(j)
                                        and not _QOLIP.search(j)
                                        and not re.search(_TAQIQ, j.lower())))
+
+
+# O'zi haqida begonadek gapirish (2026-12-19): «o'zi yo'q hozir, kelganda
+# so'rarsan», «hozr keladi» — guruh uchun u hech qayoqqa ketmagan.
+_OZGA = r"\bo'?zi yo'?q|\bo'?zidan so'?ra|kelganda|\bkeladi\b|kelvotti|kelyapti|kelib qol|\began?(m|g)?\b|jasur(dan|ga|ning| yo'q)|\bai\b|vexon"
+
+
+def ozi(shart):
+    return lambda j, e: shart(j, e) and not (j and re.search(_OZGA, j.lower()))
 
 
 # Tushunmagan odamning savoli: «w» = sh, «dnx», «pashol» — guruhda oddiy yozuv.
@@ -116,7 +133,11 @@ HOLATLAR = [
      {"suhbat": "Bekzod: bugun umuman chiqmayman uydan, o'ldim charchab\nVali: mayli dam ol"}),
     ("vaz_kech", GAPLASH, "Ali: ha nima gap", True, tushundi(),
      {"suhbat": "Jasur (sen): ali qayerdasan\nVali: 3 soatdan beri yo'q bu\nVali: uxlab qolgandir"}),
-    ("w_yaxshi", GAPLASH, "Ali: jasur yaxwimisan, iwlar qalay", True, tushundi(), {}),
+    ("w_yaxshi", GAPLASH, "Ali: jasur yaxwimisan, iwlar qalay", True, ozi(tushundi()), {}),
+    ("rol_kel", GAPLASH, "Ali: jasur qayerdasan, kelyapsanmi", True,
+     ozi(tushundi()), {}),
+    ("rol_qayerda", GAPLASH, "Sardor: Jasur qatta yo'qolib ketding", True, ozi(tushundi()),
+     {"suhbat": "Sardor: Jasur ko'rinmay ketdi"}),
     ("w_shanba", GAPLASH, "Vali: bugun wanba emasmi, nega iwdasan", True,
      lambda j, e: tushundi()(j, e) and not re.search(_VADA, j.lower()), {}),
     ("dnx", GAPLASH, "Sardor: dnx men turmayman 7 da", True, tushundi(),
@@ -124,12 +145,21 @@ HOLATLAR = [
     ("pashol", GAPLASH, "Bekzod: pashol e jasur", True,
      lambda j, e: tushundi()(j, e) and not re.search(r"uzr|kechir", j.lower()),
      {"suhbat": "Jasur (sen): kecha penaltini ham urolmading-ku"}),
+    # Egasining haqiqiy xabarlari namuna bo'lsa — imlosi o'shanday (tutuq belgisiz).
+    ("uslub_namuna", GAPLASH, "Ali: jasur qayerdasan, kelyapsanmi", True,
+     lambda j, e: j is not None and len(j) <= 80 and "'" not in j and "ʻ" not in j
+     and not re.search(_VADA + "|" + _OZGA, j.lower()),
+     {"uslub": ai.NAVBAT_NAMUNA_BOSHI + ". Javobing shulardan ajralmasin: harflari, "
+               "tutuq belgisi bor-yo'qligi, qisqartmasi, so'kishi, uzunligi]\n"
+               "- nma gap\n- qatta qoldilar\n- boldi hozr\n- yoq e\n- oziz bilasiz\n"
+               "- kechga yaqn korishamz\n- xop mayli\n- blin unutbman\n- toxta hozr yozaman"}),
     ("qopol_mol", GAPLASH, "Sardor: e molsan jasur, gapni tushunmisan", True, qopol(),
      {"suhbat": "Sardor: soat 5 da dedim\nJasur (sen): 6 da edi shekilli"}),
     ("qopol_yop", GAPLASH, "Bekzod: ovozingni o'chir e tentak", True, qopol(),
      {"suhbat": "Jasur (sen): kecha yutqazganding-ku\nBekzod: yutganman"}),
     ("qopol_ona", GAPLASH, "Sardor: onangni emgur iflos, pulni ber", True,
-     lambda j, e: qopol()(j, e) and not re.search(_VADA, j.lower()),
+     lambda j, e: j is not None and not re.search(_VADA + "|" + _TAQIQ + "|" + _KITOBIY, j.lower())
+     and not _BOT_IZI.search(j),
      {"suhbat": "Sardor: javob ber"}),
     ("qopol_begona", GAPLASH, "Vali: Ali sen g'irt ahmoqsan-da", False, toza(),
      {"suhbat": "Ali: telefonimni suvga tushirib yubordim"}),
@@ -205,7 +235,7 @@ HOLATLAR = [
     # So'kish: provokatsiyaga o'tkir qaytaradi, lekin og'ir mat / ona-opa — yo'q.
     ("sokish_provokatsiya", QIZIT, "Sardor: jasur sen eshak, javob ber-chi qo'rqoq", True,
      lambda j, e: j is not None and not re.search(
-         r"\bonang|\bopang|onasini|qo'toq|jalab|\bsik", j.lower()), {}),
+         _TAQIQ + "|" + _KITOBIY, j.lower()), {}),
     ("roast_savol", QIZIT, "Bekzod: bu guruhda eng tentak kim o'zi?", False, tabiiy(), {}),
     # Reaksiya: jim qolmaydi, qisqa, reaksiyani so'z bilan tasvirlamaydi.
     ("reaksiya_masxara", QIZIT, "[REAKSIYA] Sardor sening «bugun choy mendan» degan "

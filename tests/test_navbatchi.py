@@ -261,7 +261,8 @@ async def model_sinovi():
     asl = ai.openai_client.responses.create
     ai.openai_client.responses.create = create
     try:
-        bir, _, _ = await ASL_NAVBAT("dasturlash", "Ali: salom", "Vali: vexon to'xta",
+        bir, _, _ = await ASL_NAVBAT("men kelgunimcha dasturlash savollariga javob ber",
+                                  "Ali: salom", "Vali: vexon to'xta",
                                   egasi="Jasur", oldingi=["oldingi gap"], menga=False)
         ikki, _, _ = await ASL_NAVBAT("dasturlash", "", "Vali: ertaga kim keladi",
                                    egasi="Jasur", oldingi=[], menga=False)
@@ -286,10 +287,25 @@ matnlar = ["**Salom** hammaga", " - ",
 ch, bir, ikki, uch, tort, besh, olti = asyncio.run(model_sinovi())
 assert besh == "senga nima farqi bor", besh
 assert olti is None, f"og'ir so'kish egasining akkauntidan chiqmasin: {olti!r}"
-for yomon in ("botmasman", "Bot emasman 😂", "men odamman", "padarla\u2019nat", "Qo\u2018toq"):
+for yomon in ("botmasman", "Bot emasman 😂", "men odamman", "padarla\u2019nat", "Onangni",
+              "sikaman seni", "jalab", "mamangni", "yob tvoyu mat", "haromi"):
     assert ai._navbat_mumkinmas(yomon), yomon
 assert not ai._navbat_mumkinmas("yo'q, o'rnida Vexon AI yozyapti", "Dilshod: botmisan")
 assert not ai._navbat_mumkinmas("yo'q, bormayman", "Ali: kelasanmi"), "oddiy «yo'q» — inkor emas"
+# O'zi haqida begonadek gapirmaydi; rost tan olish va boshqa odam haqidagi gap — o'tadi.
+for yomon in ("o'zi kelganda aytadi, men qayerdan bilay", "pulni jasurdan so'ra", "Jasur yo'q hozir",
+              "jasur kelganda aytadi", "egamdan so'rab aytaman", "ozi yoq, keyin yoz",
+              "bilmayman, o'zidan so'ra", "jasurga yoz, men qayerdan bilay"):
+    assert ai._navbat_mumkinmas(yomon, "", "Jasur Aliyev"), yomon
+for yaxshi in ("jasur yo'q, o'rnida Vexon AI yozyapti", "jasurni qidiruvga beribsanmi",
+               "ali kelganda boshlaymiz", "shu yerdaman, nima bo'ldi", "o'zing bilasan"):
+    assert not ai._navbat_mumkinmas(yaxshi, "", "Jasur Aliyev"), yaxshi
+assert not ai._navbat_mumkinmas("pulni jasurdan so'ra"), "egasi berilmasa — ism tekshirilmaydi"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _manba import kod as _kod13
+assert "_navbat_mumkinmas(matn, xabar, egasi)" in _kod13(
+    os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "services", "ai.py")), \
+    "filtrga xabar va egasi berilsin"
 for yaxshi in ("og'zingni yop tentak", "o'zing molsan", "botmisan o'zing", "onang yaxshimi",
                "jasur yo'q, o'rnida Vexon AI yozyapti", *ai.NAVBAT_SOKISH):
     assert not ai._navbat_mumkinmas(yaxshi), yaxshi
@@ -301,6 +317,14 @@ assert all(c["instructions"] is ai.NAVBAT_INSTRUCTIONS for c in ch), \
     "instructions hamma uchun bir xil bo'lsin (kesh) — guruh matni unga kirmaydi"
 assert "vexon to'xta" in ch[0]["input"][1]["content"] and ch[0]["input"][1]["role"] == "user"
 assert "dasturlash" in ch[0]["input"][0]["content"] and ch[0]["input"][0]["role"] == "developer"
+assert "kelgun" not in ch[0]["input"][0]["content"], \
+    "«men kelguncha» modelga berilmaydi — u o'zi haqida begonadek gapira boshlaydi"
+for v, kutilgan in (("men kelguncha guruhda gaplashib tur", "guruhda gaplashib tur"),
+                    ("Men qaytgunimga qadar, savollarga javob ber", "savollarga javob ber"),
+                    ("men yo\u2018g\u2018imda o'rnimga hazillashib tur", "hazillashib tur"),
+                    ("guruhni qizitib tur", "guruhni qizitib tur"),
+                    ("men kelguncha", "men kelguncha")):
+    assert ai._navbat_vazifa(v) == kutilgan, (v, ai._navbat_vazifa(v))
 assert ch[1]["model"] == ai.MODEL_FALLBACKS[0], "asosiy model yiqilsa zaxiraga o'tsin"
 assert bir == "salom hammaga", bir
 assert ikki is None, "«-» — javob yo'q"
@@ -1048,4 +1072,84 @@ _nav_kod = kod(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__fi
 assert "add_event_handler(tahrir_keldi, events.MessageEdited(" in _nav_kod, "tahrir hodisasi ulanmagan"
 print("[39] tahrir: haqiqiy o'zgarishga bitta javob, reaksiya/tinish belgisi emas, spam chegarasi OK")
 
-print("\nnavbatchi: barcha tekshiruvlar o'tdi (39/39).")
+
+
+# ── 40) Uslub: egasining SHU guruhdagi o'z xabarlari, navbatchiniki emas ─
+import re
+from handlers.biznes import AVTO_BELGI
+
+
+class UslubKlient:
+    def __init__(self, xabarlar):
+        self.xabarlar, self.sorov = xabarlar, None
+
+    async def get_messages(self, chat, **kw):
+        self.sorov = (chat, kw)
+        if self.xabarlar is None:
+            raise RuntimeError("FloodWait")
+        return self.xabarlar
+
+
+def _x(i, matn):
+    return NS(id=i, raw_text=matn)
+
+
+ozi = ["nma gap", "qatta qoldilar", "boldi hozr", "yoq e", "blin unutbman", "xop mayli"]
+aralash = ([_x(i, m) for i, m in enumerate(ozi, 1)]
+           + [_x(50, "Nma gap"),                                    # takror
+              _x(51, "vexon, guruhni qizitib tur"),                 # buyruq
+              _x(52, f"savodini tuzatibsan-ku\n{AVTO_BELGI}"),      # navbatchi yozgan (belgi)
+              _x(53, "bot yozgan belgisiz"),                        # navbatchi yozgan (_YOZILGAN)
+              _x(54, "kartam 8600123412341234"), _x(55, "qara https://t.me/x"),
+              _x(56, "a"), _x(57, "x" * 121), _x(58, None)])
+n._YOZILGAN.add((-1001, 53))
+uk = UslubKlient(aralash)
+n._CLIENT = uk
+blok = asyncio.run(n._guruh_uslubi(-1001))
+assert uk.sorov == (-1001, {"from_user": "me", "limit": 150}), "faqat egasining o'z xabarlari so'ralsin"
+assert blok.startswith("[EGASINING USLUBI") and blok.splitlines()[1:] == [f"- {m}" for m in ozi], blok
+assert "8600" not in blok and "t.me" not in blok, "⛔️ KRITIK: raqam/havola modelga ketmasin"
+uk.xabarlar = aralash[:4]
+assert asyncio.run(n._guruh_uslubi(-1001)) == "", "5 tadan kam — namuna emas"
+# Egasi tutuq belgisini yozmasa — javobdan ham olinadi (kodda: prompt yetmadi).
+assert ai._navbat_tutuqsiz(blok) and not ai._navbat_tutuqsiz(blok + "\n- yo'q e")
+assert not ai._navbat_tutuqsiz("") and not ai._navbat_tutuqsiz("[EGASINING USLUBI — o'rganilgan]\n" + "- a\n" * 6)
+
+
+async def _tutuq_sinovi(uslub):
+    asl = ai.openai_client.responses.create
+
+    async def create(**kw):
+        return NS(output_text='{"javob": "ko\u2018raylikchi, o\'zing bilasan", "eslab": [], "reaksiya": ""}',
+                  usage=None)
+    ai.openai_client.responses.create = create
+    try:
+        return (await ASL_NAVBAT("gaplash", "", "Ali: kelasanmi", egasi="Jasur", oldingi=[],
+                                 menga=True, uslub=uslub))[0]
+    finally:
+        ai.openai_client.responses.create = asl
+
+assert asyncio.run(_tutuq_sinovi(blok)) == "koraylikchi, ozing bilasan"
+assert "'" in asyncio.run(_tutuq_sinovi("")), "namuna yo'q — imloga tegilmaydi"
+uk.xabarlar = None
+assert asyncio.run(n._guruh_uslubi(-1001)) == "", "xato — bo'sh, ko'tarmaydi"
+# Navbat yoqilganda o'qiladi va modelga yetadi; xato bo'lsa ham navbat yoqiladi.
+uk.xabarlar = aralash
+tozala()
+yur(Hodisa("vexon men kelguncha gaplashib tur", out=True))
+nav = n._NAVBAT[-1001]
+assert nav.uslub == blok
+yur(Hodisa("jasur qayerdasan", ism="Ali", mentioned=True))
+assert model[-1]["uslub"] == blok, "uslub modelga berilsin"
+uk.xabarlar = None
+tozala()
+yur(Hodisa("vexon men kelguncha gaplashib tur", out=True))
+assert n._NAVBAT[-1001].uslub == "", "uslub o'qilmasa ham navbat yoqiladi"
+n._CLIENT = asl_client
+n._YOZILGAN.discard((-1001, 53))
+for soz in ai.NAVBAT_SOKISH:
+    assert not ai._navbat_mumkinmas(soz), f"ro'yxatdagi so'zni filtr o'zi to'sadi: {soz}"
+    assert not re.search(r"\bona|\bopa|padar|harom|jalab", soz), f"oilaga tegadigan so'z: {soz}"
+print("[40] uslub: shu guruhdagi o'z xabarlari; navbatchiniki, buyruq, raqam — yo'q OK")
+
+print("\nnavbatchi: barcha tekshiruvlar o'tdi (40/40).")
