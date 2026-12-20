@@ -185,8 +185,8 @@ Some are structural guards rather than feature tests, and they earn their keep o
   - only maintenance the bot switched on itself gets switched off, and a manual one is never
     touched.
 
-  Business checks: a customer gets the panel text once per maintenance per chat, a paused
-  chat stays silent, and an Instagram comment gets nothing. Source guards cover the hooks in
+  Business checks: during maintenance a customer gets **nothing** (run through the real
+  `_avtojavob`, Telegram and Instagram), and the account owner is told once per maintenance. Source guards cover the hooks in
   `get_openai_reply` and the SQL that clears the flag on a manual switch.
 - `test_karta_eslatma.py` — the karta payment after the request: `/pro` shows an open
   request's state on top (checking / rejected / open until HH:MM) so nobody opens a second

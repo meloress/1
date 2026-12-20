@@ -309,8 +309,8 @@ maintenance is already on. While it stays broken, a reminder goes out every 6 ho
 is in Postgres, so a deploy does not lose it. The SQL was run on pgserver; the tests are in
 `tests/test_avto_tatil.py`.
 
-`maintenance_vaqt` holds the start of the current maintenance. Business keys "tell this
-customer once" on it (`BIZNES.md`).
+`maintenance_vaqt` holds the start of the current maintenance. Business keys "tell the
+account owner once" on it; the customer is never told (`BIZNES.md`).
 
 ### 2026-12-17 audit: five money and panel rules
 

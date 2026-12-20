@@ -1282,10 +1282,13 @@ async def _loyiha(buf: dict) -> None:
         olchov.belgi("qulf")
         # Kutish paytida rejim almashgan yoki ta'til yoqilgan bo'lishi
         # mumkin — xabar baribir tarixda qoladi.
-        if (ul["rejim"] != "yordamchi"
-                or await database.get_maintenance_notice_for(egasi)):
+        tatil = (ul["rejim"] == "yordamchi"
+                 and await database.get_maintenance_notice_for(egasi))
+        if ul["rejim"] != "yordamchi" or tatil:
             await safe_update_history(chat_id, matn, role="user", thread_id=thread)
             olchov.qosh(natija="rejim_yoki_tatil")
+            if tatil:
+                await _tatil_egasiga(ul)
             return
         olchov.belgi("tatil")
         # AUDIT 4.2: "rahmat", "👍" — egasiga qoralama kerak emas (u xabarni
@@ -1382,8 +1385,7 @@ async def _loyiha(buf: dict) -> None:
 # Bot mijozga O'ZI javob beradi. Eng qimmat bosqich: har mijoz xabari —
 # to'liq so'rov, `biznes` kunlik sanog'idan yechiladi (balldan emas).
 # ⛔️ Mijozga hech qachon: texnik xato matni, `[egasiga:]` markeri,
-# limit yoki pauza haqida xabar. Bular faqat EGASIGA. Yagona ataylab
-# istisno — texnik ta'til matni, bir chatga bir marta (`_tatil_mijozga`).
+# limit, pauza yoki texnik ta'til haqida xabar. Bular faqat EGASIGA.
 
 # Uzatish (tanlov / egasiga) paytida suhbatdoshga — EGASINING O'ZI yozgandek,
 # birinchi shaxsda (egasi so'radi, 2026-10-15). Avvalgi «Olimjon online
@@ -1568,43 +1570,32 @@ async def _toxtash_sababi(ul: dict, chat_id: int) -> str | None:
     # bazada qolgan eskilari ham e'tiborsiz (bot jim qolmasin).
     if holat["pauza"] and not holat.get("uzatish"):
         return "pauza"
-    # ENG OXIRIDA: ta'tilda mijoz ta'til xabarini oladi (`_tatil_mijozga`),
-    # ya'ni bu faqat bot baribir javob beradigan chatda bo'lishi kerak —
-    # egasi o'chirgan/pauzaga qo'ygan chatda jim. `adminga_ham`: egasi
-    # admin bo'lsa ham — OpenAI yiqilgan bo'lsa uning avtojavobi ham yo'q.
+    # ENG OXIRIDA: ta'tilda egasiga «o'zingiz javob bering» deyiladi
+    # (`_tatil_egasiga`), ya'ni bu faqat bot baribir javob beradigan chatda
+    # bo'lishi kerak. `adminga_ham`: egasi admin bo'lsa ham — OpenAI
+    # yiqilgan bo'lsa uning avtojavobi ham yo'q.
     if await database.get_maintenance_notice_for(ul["owner_id"], adminga_ham=True):
         return "ta'til"
     return None
 
 
-async def _tatil_mijozga(chat_id: int, conn_id: str, ul: dict) -> None:
-    """Texnik ta'til — mijozga paneldagi ta'til matni, HAR TA'TILDA bir chatga
-    BIR marta (egasi so'radi, 2026-11-05: jim qolgandan ko'ra «bot ishlamayapti»
-    deyilgani yaxshi). Egasiga ham bir marta. Kalit — ta'til boshlangan vaqt:
-    keyingi ta'tilda yana bir marta aytiladi. ⚠️ Instagram izohiga — YO'Q:
-    Meta izohga bitta yopiq javob beradi, ta'tilga sarflansa keyin javob
-    berib bo'lmaydi. Istisno tashlamaydi."""
-    egasi = ul["owner_id"]
+async def _tatil_egasiga(ul: dict) -> None:
+    """Texnik ta'til — FAQAT akkaunt egasiga, har ta'tilda bir marta, birinchi
+    mijoz yozganda. ⛔️ Mijozga HECH NARSA (egasi so'radi, 2026-12-20): 2026-11-05
+    dan beri mijoz paneldagi ta'til matnini olardi va u EGASINING nomidan
+    ketardi — odamlar «bot» haqida umuman bilmasligi kerak. Kalit — ta'til
+    boshlangan vaqt. Istisno tashlamaydi."""
     try:
-        if instagram.bizniki(conn_id) and chat_id in instagram._izohlar:
-            return
         t = await database.get_maintenance()
         if not t.get("active"):
             return
-        davr = str(t.get("vaqt"))
-        kalit = f"tatil:{chat_id}:{davr}"
-        if (egasi, kalit) in _aytilgan:
-            return
-        _aytilgan.add((egasi, kalit))
-        _bot_yubordi(await _qayta_429(lambda: _mijozga(
-            chat_id, conn_id, t["message"], belgi=ul.get("avto_belgi", True))))
-        logger.info(f"[BIZNES] ta'til xabari mijozga chat={chat_id}")
-        await _bir_marta(egasi, f"tatil:{davr}", ul["owner_chat"],
-                         "🛠 Botda texnik ta'til — avtojavoblar vaqtincha to'xtadi. "
-                         "Yozgan mijozlarga bir martadan ta'til xabari yuborildi; "
-                         "ta'til tugashi bilan avtojavoblar o'zi qayta ishlaydi.")
+        await _bir_marta(ul["owner_id"], f"tatil:{t.get('vaqt')}", ul["owner_chat"],
+                         "🛠 Botda texnik ta'til — mijozlaringizga vaqtincha javob "
+                         "bermayapman, ularga bu haqda hech narsa yozilmadi. Yangi "
+                         "xabarlarga hozircha o'zingiz javob bering. Ta'til tugashi "
+                         "bilan bot o'zi qayta ishlaydi.")
     except Exception as e:
-        logger.warning(f"[BIZNES] ta'til xabari yuborilmadi chat={chat_id}: {e}")
+        logger.warning(f"[BIZNES] ta'til xabari egasiga yuborilmadi: {e}")
 
 
 async def _xato_egasiga(egasi: int, dm: int, xato, qoralama: bool = False) -> None:
@@ -1650,7 +1641,7 @@ async def _avtojavob(message: Message, matn: str, ul: dict, sorov: str | None = 
             await safe_update_history(chat_id, matn, role="user", thread_id=thread)
             logger.info(f"[BIZNES] avtomat jim chat={chat_id}: {sabab}")
             if sabab == "ta'til":
-                await _tatil_mijozga(chat_id, conn_id, ul)
+                await _tatil_egasiga(ul)
             return
         sanoq = await database.check_and_consume_daily(egasi, "biznes")
         olchov.belgi("sanoq")

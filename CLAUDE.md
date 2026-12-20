@@ -332,8 +332,8 @@ touching its code — the one-liner tells you *that* something breaks silently, 
 - **Automatic maintenance** (2026-11-05, `services/avto_tatil.py`): it switches on only after
   a serious OpenAI error (credit / 401 / 403 / every model 404) appears twice in a row **and**
   a small control request confirms it. It switches off only what it switched on itself. During
-  maintenance a Business customer gets the panel text once per chat; this is the one
-  deliberate exception to "nothing technical reaches the customer".
+  maintenance a Business customer gets **nothing**; only the account owner is told, once
+  (2026-12-20, the owner reversed the earlier exception).
 - **FSM is RAM (`MemoryStorage`)** — every deploy wipes it. A state that guards money needs
   a database fallback: the karta receipt is matched by `karta_chek_kutilmoqda()` when the
   state is gone, or a paid receipt goes to the AI as a photo question.

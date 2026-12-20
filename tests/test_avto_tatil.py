@@ -9,7 +9,7 @@ ENG MUHIM TEKSHIRUVLAR:
   4-band — bitta jiddiy xato yetmaydi; oradagi muvaffaqiyat hisobni nolaydi.
   5-band — nazorat so'rovi o'tsa yoki noaniq bo'lsa ta'til YOQILMAYDI.
   9-band — faqat O'ZI yoqqan ta'tilni o'chiradi; qo'lda yoqilganiga tegmaydi.
-  12-band — Business mijozi ta'til xabarini HAR TA'TILDA bir marta oladi.
+  12-band — ta'tilda Business mijoziga HECH NARSA ketmaydi, egasiga bir marta.
 
 Tarmoqsiz va bazasiz: OpenAI, baza va Telegram soxta.
 
@@ -272,35 +272,38 @@ async def main():
     s1 = await b._toxtash_sababi(ul, 9002)
     hol["pauza"] = False
     s2 = await b._toxtash_sababi(ul, 9002)
-    check("Business: pauzadagi chat — «pauza» (ta'til xabari yo'q); ta'til — "
+    check("Business: pauzadagi chat — «pauza» (egasiga ta'til xabari yo'q); ta'til — "
           "egasi admin bo'lsa ham (adminga_ham=True)",
           s1 == "pauza" and s2 == "ta'til" and chaqiruv == [True])
 
+    # Haqiqiy yo'l boshidan oxirigacha: mijoz yozadi → `_avtojavob`.
+    tarix = []
+
+    async def tarixga(chat, matn, **kw):
+        tarix.append((chat, matn))
+    b.safe_update_history = tarixga
+
+    async def mijoz_yozdi(chat, conn="conn1"):
+        await b._avtojavob(NS(chat=NS(id=chat),
+                                           business_connection_id=conn), "salom", ul)
+
     Q.clear()
-    await b._tatil_mijozga(9002, "conn1", ul)
-    await b._tatil_mijozga(9002, "conn1", ul)
-    await b._tatil_mijozga(9003, "conn1", ul)
-    mijoz = [x for x in tur("send") if x[3] == "conn1"]
-    egasiga = [x for x in tur("send") if x[1] == 7001]
-    check("mijozga paneldagi matn — bir chatga BIR marta; egasiga ham bir marta",
-          [x[1] for x in mijoz] == [9002, 9003]
-          and all("texnik ta'til rejimida" in x[2] for x in mijoz)
-          and len(egasiga) == 1)
+    for chat in (9002, 9002, 9003):
+        await mijoz_yozdi(chat)
+    await mijoz_yozdi(-77, b.instagram.PREFIKS + "hisob")
+    check("ta'tilda mijozga HECH NARSA (Telegram ham, Instagram ham); egasiga BIR marta; "
+          "xabarlar tarixda qoladi",
+          [x[1] for x in tur("send")] == [7001] and tur("send")[0][3] is None
+          and "o'zingiz javob bering" in tur("send")[0][2] and len(tarix) == 4)
 
     Q.clear()
     H["vaqt"] = "T2"                        # yangi ta'til
-    await b._tatil_mijozga(9002, "conn1", ul)
+    await mijoz_yozdi(9002)
     H["active"] = False
-    await b._tatil_mijozga(9004, "conn1", ul)
-    check("keyingi ta'tilda yana bir marta; ta'til tugagan bo'lsa — hech narsa",
-          [x[1] for x in tur("send") if x[3] == "conn1"] == [9002])
-
-    Q.clear()
-    H["active"] = True
-    b.instagram._izohlar[-77] = ("c1", 0)
-    await b._tatil_mijozga(-77, b.instagram.PREFIKS + "hisob", ul)
-    check("Instagram izohi — ta'til xabari YO'Q (yagona yopiq javob saqlanadi)",
-          Q == [])
+    H["vaqt"] = "T3"
+    await b._tatil_egasiga(ul)
+    check("keyingi ta'tilda egasiga yana bir marta; ta'til tugagan bo'lsa — hech narsa",
+          [x[1] for x in tur("send")] == [7001])
 
 
 asyncio.run(main())
@@ -315,6 +318,11 @@ check("qo'lda o'zgartirish avtomatik belgini tushiradi, faqat matn tahriri — y
       "maintenance_avto = CASE WHEN $1 = COALESCE(maintenance_active, FALSE)" in db_kod
       and "WHERE id = 1 AND NOT COALESCE(maintenance_active, FALSE)" in db_kod
       and "maintenance_active AND maintenance_avto IS NOT NULL" in db_kod)
+bz = kod("handlers/biznes.py")
+_t = bz[bz.index("async def _tatil_egasiga"):bz.index("async def _xato_egasiga")]
+check("ta'til xabari mijoz yo'liga ulanmagan; avtomat ham, yordamchi ham egasiga aytadi",
+      "_mijozga(" not in _t and "_tatil_mijozga" not in bz
+      and bz.count("await _tatil_egasiga(ul)") == 2)
 check("main.py kuzatuvchini ishga tushiradi",
       "avto_tatil.kuzatuvchi()" in kod("main.py"))
 

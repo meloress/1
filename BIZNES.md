@@ -726,19 +726,22 @@ message per customer message. `retry=False` exists for this: the retry button wo
 customer's text as the *owner's* DM question. Check 28 collects every customer-bound text in the
 whole run and fails on any error, marker or limit wording.
 
-**The one deliberate exception is maintenance (the owner asked on 2026-11-05).** When
-maintenance is on, manual or automatic (`ADMIN.md`), auto-replies stop. Each customer who
-writes gets the panel's maintenance text **once per maintenance per chat** (`_tatil_mijozga()`,
-keyed by `maintenance_vaqt`), and the owner gets one message. Rules:
+**Maintenance is not an exception any more (2026-12-20).** From 2026-11-05 each customer got
+the panel's maintenance text once per chat, at the owner's request. It went out in the
+**account owner's name**, to every customer of every connected account, and the owner
+reversed it: «faqat biznes akkaunt ulagan odamning o'ziga borishi kerak». Now, manual or
+automatic (`ADMIN.md`):
 
-- The check is `adminga_ham=True`: an admin owner's auto-replies stop as well, because with
-  OpenAI down they fail anyway.
-- The check runs **last** in `_toxtash_sababi()`, so a chat the owner paused or switched off
-  stays silent. Outside working hours the bot stays silent too.
-- ⛔️ No maintenance text goes to an **Instagram comment**. Meta allows a single private reply
-  per comment; spending it on maintenance would leave the comment unanswerable afterwards.
+- The customer gets **nothing**, on Telegram or Instagram. The message stays in history.
+- The account owner gets one message per maintenance (`_tatil_egasiga()`, keyed by
+  `maintenance_vaqt`), when the first customer writes: answer them yourself for now. Both
+  `avtomat` and `yordamchi` mode send it.
+- The check is `adminga_ham=True` in `avtomat`: an admin owner's auto-replies stop as well,
+  because with OpenAI down they fail anyway.
+- The check runs **last** in `_toxtash_sababi()`, so a chat the owner paused or switched off,
+  or one outside working hours, does not trigger the owner's message either.
 
-Tests: `tests/test_avto_tatil.py` checks 11-14.
+Tests: `tests/test_avto_tatil.py` checks 11-13 and the source guard.
 
 ⛔️ **`[egasiga: sabab]` is caught by code, not trusted to the model.** `egasiga_ajrat()` (next
 to `strip_rich_tokens()`) removes well-formed markers and also a *broken* one up to the end of
