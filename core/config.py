@@ -23,6 +23,13 @@ OPENAI_BASE_URL: Optional[str] = os.getenv("OPENAI_BASE_URL")
 # Majburiy emas: kalit bo'lmasa yoki kvota tugasa, o'zbek ovozi ham eski
 # edge-tts zaxirasiga tushadi va bot ishlashda davom etadi.
 GEMINI_API_KEY: Optional[str] = os.getenv("GEMINI_API_KEY")
+
+# Matn modeli kimda: «claude» — `services/claude_yoli.py` (rasm va ovoz baribir
+# OpenAI'da). Kalit qo'yilsa o'zi Claude; OpenAI'ga qaytish — Railway'da
+# AI_PROVAYDER=openai (2026-12-21: OpenAI krediti tugadi, egasi Haiku tanladi).
+ANTHROPIC_API_KEY: Optional[str] = os.getenv("ANTHROPIC_API_KEY")
+AI_PROVAYDER: str = (os.getenv("AI_PROVAYDER")
+                     or ("claude" if ANTHROPIC_API_KEY else "openai")).strip().lower()
 GEMINI_TTS_MODEL: str = os.getenv("GEMINI_TTS_MODEL", "gemini-3.1-flash-tts-preview")
 GEMINI_TTS_VOICE: str = os.getenv("GEMINI_TTS_VOICE", "Kore")
 
@@ -53,7 +60,7 @@ TIMEZONE = ZoneInfo("Asia/Tashkent")
 
 GPT_MODEL: str = "gpt-5.6-luna"
 GPT_MODEL_PRO: str = "gpt-5.6-luna"  
-GPT_MODEL_DISPLAY_NAME: str = "GPT-5.6 Luna"
+GPT_MODEL_DISPLAY_NAME: str = "Claude Haiku 5.5" if AI_PROVAYDER == "claude" else "GPT-5.6 Luna"
 GPT_KNOWLEDGE_CUTOFF: str = "June 2024"
 MODEL_FALLBACKS: List[str] = ["gpt-5.6-terra", "gpt-5.6-sol", "gpt-4.1-mini"]
 USE_RESPONSES_API: bool = True

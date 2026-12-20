@@ -26,6 +26,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from html import escape
 
+import anthropic
 from openai import (AuthenticationError, NotFoundError, PermissionDeniedError,
                     RateLimitError)
 
@@ -42,6 +43,8 @@ SABABLAR = {
     "kalit": "OpenAI API kaliti yaroqsiz yoki o'chirilgan",
     "ruxsat": "OpenAI hisobi bloklangan yoki modelga ruxsat yo'q",
     "model": "bot ishlatadigan modellarning hammasi o'chirilgan",
+    "claude_kredit": "Anthropic (Claude) hisobida kredit tugagan",
+    "claude_kalit": "Anthropic (Claude) API kaliti yaroqsiz yoki hisob bloklangan",
 }
 YECHIM = {
     "kredit": "platform.openai.com → Settings → Billing: balansni to'ldiring.",
@@ -51,6 +54,10 @@ YECHIM = {
               "yuborgan xatlarni tekshiring.",
     "model": "core/config.py dagi GPT_MODEL / MODEL_FALLBACKS ni mavjud modelga "
              "almashtiring.",
+    "claude_kredit": "platform.claude.com → Billing: balansni to'ldiring "
+                     "(yoki Railway'da AI_PROVAYDER=openai — OpenAI'ga qaytish).",
+    "claude_kalit": "platform.claude.com → API keys: yangi kalit oling va Railway'da "
+                    "ANTHROPIC_API_KEY ni almashtiring.",
 }
 
 _ketma_ket = 0
@@ -61,6 +68,13 @@ _oxirgi_eslatma = time.monotonic()
 
 def jiddiy_xato(e) -> str | None:
     """`SABABLAR` kaliti yoki None (o'tkinchi / boshqa xato). Sof."""
+    # Claude (`services/claude_yoli.py`): kredit tugashi 400 va faqat matnida.
+    if isinstance(e, (anthropic.AuthenticationError, anthropic.PermissionDeniedError)):
+        return "claude_kalit"
+    if isinstance(e, anthropic.BadRequestError) and "credit balance" in str(e).lower():
+        return "claude_kredit"
+    if isinstance(e, anthropic.NotFoundError):
+        return "model"
     if isinstance(e, AuthenticationError):
         return "kalit"
     if isinstance(e, PermissionDeniedError):
@@ -149,8 +163,9 @@ async def _yoq(sabab: str, matn: str) -> None:
         f"Vaqt: {datetime.now(_TOSHKENT):%d.%m %H:%M}\n"
         f"Xato: <code>{escape(matn[:200])}</code>\n\n"
         f"Nima qilish kerak: {YECHIM[sabab]}\n\n"
-        "Foydalanuvchilar va Business mijozlari paneldagi ta'til matnini "
-        f"ko'rmoqda. Tuzalgach bot ko'pi bilan {TIKLANISH // 60} daqiqada "
+        "Bot foydalanuvchilari paneldagi ta'til matnini ko'rmoqda. Business "
+        "mijozlariga hech narsa yozilmaydi — faqat akkaunt egalariga aytiladi. "
+        f"Tuzalgach bot ko'pi bilan {TIKLANISH // 60} daqiqada "
         "ta'tilni O'ZI o'chiradi va sizga yozadi. Qo'lda: Panel → Texnik ta'til.")
 
 

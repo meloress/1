@@ -177,6 +177,11 @@ Some are structural guards rather than feature tests, and they earn their keep o
   - Source guards: `GeneratingState` is set only in `_band()`, and the queue is woken only
     behind `_bosh()`.
   - The SQL was run on pgserver.
+- `test_claude_yoli.py` — the Responses → Claude translator. Sharpest check: the bot writes
+  one round's tool calls as call, result, call, result, and Claude must get them as one
+  assistant message and one user message. Also: developer text goes to `system`, the model
+  is always `CLAUDE_MODEL`, thinking is off, images and voice stay on the OpenAI client, and
+  maintenance recognises Claude's credit and key errors.
 - `test_avto_tatil.py` — maintenance that turns itself on. Its sharpest checks guard
   against the bot stopping itself:
   - a per-minute 429, 5xx, timeouts and dropped connections never count;

@@ -9,7 +9,7 @@ from aiohttp import ClientConnectorError
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from openai import AsyncOpenAI
-from core.config import BOT_TOKEN, OPENAI_API_KEY
+from core.config import AI_PROVAYDER, ANTHROPIC_API_KEY, BOT_TOKEN, OPENAI_API_KEY
 
 logging.basicConfig(level=logging.INFO)
 
@@ -92,3 +92,7 @@ bot = Bot(
 dp = Dispatcher()
 
 openai_client = AsyncOpenAI(api_key=OPENAI_API_KEY)
+if AI_PROVAYDER == "claude" and ANTHROPIC_API_KEY:
+    # Matn — Claude, rasm/ovoz — shu OpenAI mijozi (`services/claude_yoli.py`).
+    from services.claude_yoli import ClaudeQobiq
+    openai_client = ClaudeQobiq(openai_client, ANTHROPIC_API_KEY)

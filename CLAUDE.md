@@ -244,6 +244,12 @@ touching its code — the one-liner tells you *that* something breaks silently, 
   "api". The level also sets the points price (`message_cost`).
 - **Tool names / model list** — `INTERNAL_TOOL_NAMES` lists every tool, doors included;
   `GPT_MODEL`/fallbacks stay on OpenAI's free list (`test_free_models.py`).
+- **Claude** (2026-12-21, OpenAI credit ran out) — with `ANTHROPIC_API_KEY` set, text goes to
+  Claude Haiku 5.5 through `services/claude_yoli.py`, a translator that keeps the Responses
+  shape, so no call site changed; images and voice stay on OpenAI. Back to OpenAI:
+  `AI_PROVAYDER=openai` in Railway. ⚠️ Thinking is **off** there on purpose: the tool loop
+  changes `tools` and adds developer text between rounds, which voids Claude thinking blocks.
+  The evals' baselines were measured on GPT, not on Claude.
 - **Prompt** — per-user text never goes into `instructions` (kills the cache for everyone);
   run `test_prompt_rules.py` before and after any prompt edit; the `IMAGE_CAPABILITY_NOTE`
   overlap is deliberate.
