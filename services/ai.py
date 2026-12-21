@@ -2695,7 +2695,10 @@ async def _pick_images_with_vision(cands: List[dict], request: str,
         img = dict(cands[n - 1])
         img["desc"] = desc
         natija.append(img)
-    logger.info(f"[IMAGES] {len(cands)} nomzaddan {len(natija)} ta tanlandi")
+    # Tavsiflar logda: model rasmni «boshqa model» deb tashlaganda (Claude,
+    # 2026-12-21) sabab tanlovdami yoki asosiy modeldami — faqat shundan ko'rinadi.
+    logger.info(f"[IMAGES] {len(cands)} nomzaddan {len(natija)} ta tanlandi: "
+                + " | ".join(i["desc"] for i in natija))
     return natija
 
 
