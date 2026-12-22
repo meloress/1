@@ -340,6 +340,9 @@ async def main():
     # Deploydan keyin: uzilgan javoblar egasiga «Qayta so'rash» + o'zini tekshirish.
     from handlers import tiklanish
     asyncio.create_task(tiklanish.ishga_tushganda())
+    # Tug'ilgan kun tabrigi (profilda ochiq sana, yiliga bir marta). Faqat Railway.
+    from handlers import tugilgan_kun
+    asyncio.create_task(tugilgan_kun.kuzatuvchi())
     # Javob tezligi bazaga (panel → Tizim). Faqat Railway'da — lokal `.env`
     # production bazasiga qaraydi va lokal vaqtlar statistikani buzardi.
     if tiklanish.RAILWAYDA:

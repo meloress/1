@@ -263,6 +263,12 @@ touching its code — the one-liner tells you *that* something breaks silently, 
   `/kunlik` is capped at 4 hours; digest topics are caught as a **reply**, not RAM FSM. A
   plain reminder's text comes from the mini model (`ai.eslatma_matni`), never from
   `get_gpt_reply`; a monthly one keeps its original day in `oy_kuni`.
+- **Birthday** (2026-12-22, `handlers/tugilgan_kun.py`) — only a birthday the person opened
+  to «Everybody» in Telegram (`getChat().birthdate`; the default «My contacts» hides it from
+  bots). Profiles are read in the background, 300 per 5 min, again after 30 days; the mini
+  model writes the greeting with its own `_TABRIK_PROMPT` (no age, no sensitive memory
+  facts), once a year, 09:00-22:00 Tashkent. Railway only: locally it would read every
+  profile through the wrong bot and save "no birthday" for everyone.
 - **Memory** — `_compress_old()` deletes raw rows only **after** the summary is saved; the
   summary model is a mini one; `/new` deletes the summary too.
 - **Topics** — `_thread_key()` uses aiogram's own `is_topic_message`; a raw `bot.send_*`

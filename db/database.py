@@ -3344,6 +3344,15 @@ async def ensure_profile_columns():
             # Odam qaytmaguncha nechta "sog'indik" ketgani: N-xabar
             # INACTIVE_MATNLAR[N-1]; hammasi ketgach boshqa yozilmaydi.
             "ADD COLUMN IF NOT EXISTS inactive_sent SMALLINT DEFAULT 0",
+            # Tug'ilgan kun tabrigi (2026-12-22): Telegram profilidagi sana
+            # (`getChat().birthdate`, faqat odam «Hamma»ga ochgan bo'lsa).
+            # NULL = ko'rinmaydi. Yil saqlanmaydi: tabrik yoshni aytmaydi.
+            # `tug_tekshirildi` — profil oxirgi marta qachon o'qilgan (30 kunda
+            # bir qayta o'qiladi); `tug_tabrik_yil` — yiliga bir martalik qulf.
+            "ADD COLUMN IF NOT EXISTS tug_kun SMALLINT",
+            "ADD COLUMN IF NOT EXISTS tug_oy SMALLINT",
+            "ADD COLUMN IF NOT EXISTS tug_tekshirildi TIMESTAMPTZ",
+            "ADD COLUMN IF NOT EXISTS tug_tabrik_yil SMALLINT",
         ]
         for col in columns:
             try:
@@ -5415,6 +5424,69 @@ async def take_inactive_users(limit: int = 40) -> List[Dict[str, Any]]:
             RETURNING u.user_id, u.tg_ism, u.inactive_sent AS yuborilgan
         ''', int(limit), len(INACTIVE_MATNLAR))
         return [dict(r) for r in rows]
+
+
+@with_db_retry()
+async def tug_tekshiriladiganlar(limit: int) -> List[int]:
+    """Tug'ilgan kuni hali o'qilmagan yoki 30 kundan beri o'qilmagan faol
+    foydalanuvchilar. Odam sanani keyin ochishi yoki yashirishi mumkin."""
+    global pool
+    if pool is None:
+        await create_db_pool()
+    async with pool.acquire() as conn:
+        rows = await conn.fetch('''
+            SELECT user_id FROM users
+             WHERE is_active = TRUE
+               AND COALESCE(is_banned, FALSE) = FALSE
+               AND (tug_tekshirildi IS NULL
+                    OR tug_tekshirildi < NOW() - make_interval(days => 30))
+             ORDER BY tug_tekshirildi NULLS FIRST, last_seen DESC NULLS LAST
+             LIMIT $1
+        ''', int(limit))
+    return [r["user_id"] for r in rows]
+
+
+@with_db_retry()
+async def tug_saqla(user_id: int, kun: Optional[int], oy: Optional[int]) -> None:
+    """Profildan o'qilgan sana (yo'q bo'lsa NULL) va o'qilgan vaqt."""
+    global pool
+    if pool is None:
+        await create_db_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(
+            'UPDATE users SET tug_kun = $2, tug_oy = $3, tug_tekshirildi = NOW() '
+            'WHERE user_id = $1', int(user_id), kun, oy)
+
+
+@with_db_retry()
+async def take_tugilgan_kunlar(kun: int, oy: int, yil: int, fevral29: bool,
+                               limit: int = 40) -> List[Dict[str, Any]]:
+    """Bugun tug'ilganlarni oladi va DARHOL belgilaydi (`take_inactive_users`
+    naqshi): bot ikki nusxada ishlasa ham odam yiliga bitta tabrik oladi.
+    Yuborish keyin yiqilsa tabrik qayta urinilmaydi — ikki marta tabriklashdan
+    ko'ra shu yaxshi. `fevral29` — kabisa bo'lmagan yilning 28-fevrali:
+    29-fevralda tug'ilganlar shu kuni tabriklanadi."""
+    global pool
+    if pool is None:
+        await create_db_pool()
+    async with pool.acquire() as conn:
+        rows = await conn.fetch('''
+            WITH picked AS (
+                SELECT user_id FROM users
+                 WHERE is_active = TRUE
+                   AND COALESCE(is_banned, FALSE) = FALSE
+                   AND tug_oy = $2
+                   AND (tug_kun = $1 OR ($4 AND tug_kun = 29))
+                   AND COALESCE(tug_tabrik_yil, 0) < $3
+                 LIMIT $5
+                 FOR UPDATE SKIP LOCKED
+            )
+            UPDATE users u SET tug_tabrik_yil = $3
+              FROM picked p
+             WHERE u.user_id = p.user_id
+            RETURNING u.user_id, u.tg_ism
+        ''', int(kun), int(oy), int(yil), bool(fevral29), int(limit))
+    return [dict(r) for r in rows]
 
 
 @with_db_retry()

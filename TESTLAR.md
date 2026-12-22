@@ -177,6 +177,11 @@ Some are structural guards rather than feature tests, and they earn their keep o
   - Source guards: `GeneratingState` is set only in `_band()`, and the queue is woken only
     behind `_bosh()`.
   - The SQL was run on pgserver.
+- `test_tugilgan_kun.py` — the birthday greeting. Sharpest check (4): a network error
+  while reading a profile is **not** saved as "no birthday" — that would hide the person's
+  greeting for 30 days. Also: 29 February people are greeted on 28 February in other years,
+  nothing is sent outside 09:00-22:00, the once-a-year claim is `FOR UPDATE SKIP LOCKED`, a
+  failed, empty or too long model text falls back to a template, and it runs on Railway only.
 - `test_claude_yoli.py` — the Responses → Claude translator. Sharpest check: the bot writes
   one round's tool calls as call, result, call, result, and Claude must get them as one
   assistant message and one user message. Also: developer text goes to `system`, the model
