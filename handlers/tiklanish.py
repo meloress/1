@@ -24,8 +24,12 @@ import asyncio
 import logging
 import os
 import uuid
+from datetime import datetime
 from html import escape
 
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
+
+from core.config import BIZNES_ILOVA_OCHIQ, WEB_APP_URL
 from core.loader import bot
 from core.memory import store_failed_request
 from db import database
@@ -161,8 +165,25 @@ async def _panel():
                 raise RuntimeError(f"HTTP {r.status}")
 
 
+async def _ilova():
+    """Biznes ilovasi: sahifa ochiladi, imzosiz so'rov rad etiladi va egasining
+    ekranlari production bazasidan o'qiladi (faqat o'qish)."""
+    import aiohttp
+    asos = f"http://127.0.0.1:{int(os.getenv('PORT', '8080'))}"
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as s:
+        for yol, kutilgan in (("/biznes", 200), ("/api/ega/men", 401)):
+            async with s.get(asos + yol) as r:
+                if r.status != kutilgan:
+                    raise RuntimeError(f"{yol}: HTTP {r.status}")
+    if sid := await database.get_superadmin_id():
+        await database.biznes_ilova_kun(sid, datetime.now(database.TASHKENT_TZ).date())
+        await database.biznes_ilova_kutayotgan(sid)
+        await database.biznes_mijozlar(sid)
+
+
 TEKSHIRUVLAR = (("Baza", _baza), ("OpenAI", _openai), ("Telegram", _telegram),
-                ("Sandbox", _sandbox), ("Qidiruv", _qidiruv), ("Panel", _panel))
+                ("Sandbox", _sandbox), ("Qidiruv", _qidiruv), ("Panel", _panel),
+                ("Biznes ilovasi", _ilova))
 
 
 async def _sina(fn, qayta: float = 20) -> str | None:
@@ -202,6 +223,13 @@ async def ozini_tekshir(tiklandi: int | None, qayta: float = 20) -> str:
                             (" (avtomatik)" if t.get("avto") else ""))
     except Exception:
         pass
+    # Ilova hali faqat egasida: ishlayotgani va ochish tugmasi shu xabarda.
+    kb = None
+    if not xatolar and WEB_APP_URL and not BIZNES_ILOVA_OCHIQ:
+        qatorlar.append("\n📊 <b>Biznes ilovasi ishlayapti.</b> Hozircha faqat sizga ochiq, "
+                        "pastdagi tugma bilan kiring.")
+        kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+            text="📊 Biznes ilovasi", web_app=WebAppInfo(url=f"{WEB_APP_URL}/biznes"))]])
     matn = "\n".join(qatorlar)
     try:
         if xatolar:
@@ -212,7 +240,7 @@ async def ozini_tekshir(tiklandi: int | None, qayta: float = 20) -> str:
             if sid:
                 # OVOZLI (2026-11-10, egasining talabi): push qilingan versiya
                 # ishga tushganini egasi darhol bilsin — ilgari ovozsiz edi.
-                await bot.send_message(sid, matn, parse_mode="HTML")
+                await bot.send_message(sid, matn, parse_mode="HTML", reply_markup=kb)
     except Exception as e:
         logger.warning(f"[Tiklanish] hisobot yuborilmadi: {e}")
     logger.info(f"[Tiklanish] o'zini tekshirish: {len(xatolar)} ta xato")

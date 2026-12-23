@@ -519,6 +519,41 @@ uslub, kutish, pauza, ish vaqti Direct'da ham ishlaydi. Kod: `handlers/instagram
 - `⛔️` Mahsulot/narx/razmer savoli — bilimda bo'lmasa ham tashqi savol EMAS (`shim` holati
   «shim haqida bilmayman» deb javob berardi).
 
+## Biznes ilovasi — mini app (2026-12-23)
+
+`/biznes` (sahifa) va `/api/ega/*` (`web/ega.py`), panel bilan bitta server. Maqsad ikkita:
+Pro sotish va ishning sifatini ko'rsatish. Shuning uchun uni **hamma ocha oladi**, lekin
+Pro'siz (yoki ulanmagan) odam aniq «Bu namuna» deb belgilangan o'ylab topilgan do'konni
+ko'radi; namuna butunlay `biznes.js` ichida, serverga so'rov yubormaydi. Kirish:
+`/biznes` dagi «📊 Biznes ilovasi» / «👀 Namunani ko'rish» tugmasi.
+
+⚠️ **Hozircha faqat superadmin'ga ochiq** (egasi, 2026-12-23: avval o'zi ko'radi):
+`core/config.BIZNES_ILOVA_OCHIQ = False`. Boshqalarda tugma yo'q, API 403. Deploy xabarida
+ilova tekshiruvi va ochish tugmasi bor. Hammaga ochish — egasi aytganda `True` qilib push.
+
+- ⛔️ **Darvoza alohida** — `auth.ega_only`: faqat Telegram imzosi (`X-Telegram-Init-Data`),
+  panel cookie'si o'qilmaydi, `owner_id` faqat imzodan, Pro har so'rovda tekshiriladi.
+  `chat_id` va savol `id` si so'rovdan keladi, ya'ni ishonchsiz: `_mijoz()` va
+  `biznes_ilova_kutayotgan()` ularni egasining o'zinikidan qidiradi, topilmasa 404/409.
+- ⛔️ **Mahsulotlar uchun jadval yo'q.** Mahsulot, narx, manzil, ish vaqti — «Biznes
+  ma'lumotlari» matnidagi qatorlar (`bilim_qatorla`), chunki bot mijozga shu matndan javob
+  beradi; ikkinchi ro'yxat bo'lsa ilovada bir narx, botda boshqasi turardi. Narx tahriri
+  faqat sonni almashtiradi. Bir qatorda ikki narx bo'lsa u mahsulot emas, oddiy matn.
+- **`versiya`** — matn xeshi. Orada botda o'zgargan bo'lsa 409 va yangi matn qaytadi:
+  qator raqamlari eski bo'lsa boshqa mahsulotning narxi almashardi.
+- **Do'kon ochiq vaqti matndan** (`ish_soati`), `biznes_ulanish.ish_vaqti` dan EMAS: u bot
+  javob beradigan soatlar, odatda do'kon yopiq payti.
+- **Javob yuborish yangi yo'l emas** — `ilovadan_javob()` qoralamani `loyihani_yubor` ga,
+  qolganini `_topshiriq_yubor` ga beradi. Uzatilgan savol atomik egallanadi
+  (`uzatildi` → `uzatish_javob`), rad etilsa qaytariladi.
+- **`biznes_loyiha.hal`** — egasi uzatilgan savolga chatda o'zi javob yozgan. `holat`
+  o'zgarmaydi, chunki hisobot va «Bilimga qo'shaymi?» `uzatildi` ni sanaydi.
+- «Bugun» lentasida bot javobi savolga **vaqt bo'yicha** ulanadi (`kun_voqealari`), tarix
+  kim yozganini saqlamaydi. Topilmasa faqat son ko'rinadi, taxmin qilinmaydi.
+- `chat_id` JS'ga **satr** bo'lib ketadi (Instagram raqami 17 xonali). Mijoz ismi va xabari
+  sahifaga faqat `x()` orqali tushadi: ularni begona odam yozgan.
+- Excel ilovada yuklanmaydi, botdagi «💼 Biznes» mavzusiga fayl bo'lib keladi.
+
 ## Keyingi ishlar (rejalashtirilgan, 2026-09-25)
 
 Maqsad: egasi hech narsa sozlamasin — odatdagidek ishlasin, bot o'zi o'rgansin.

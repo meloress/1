@@ -21,7 +21,7 @@ from typing import Optional
 from aiohttp import web
 from aiogram.utils.web_app import safe_parse_webapp_init_data
 
-from core.config import BOT_TOKEN
+from core.config import BIZNES_ILOVA_OCHIQ, BOT_TOKEN
 from db import database as database_module
 
 logger = logging.getLogger(__name__)
@@ -349,6 +349,47 @@ def admin_only(handler):
             logger.warning(f"[web] {user_id} yozuv chegarasidan oshdi")
             return web.json_response(
                 {"error": "Juda ko'p amal — bir daqiqa kuting."}, status=429)
+        return await handler(request)
+    return wrapper
+
+
+# Bitta egadan daqiqasiga: yozuv (mijozga xabar ketadi) va o'qish. Panelda
+# o'qish chegarasiz, chunki u yerda bir necha admin; bu esa hammaga ochiq.
+EGA_YOZUV_LIMIT = 30
+EGA_OQISH_LIMIT = 120
+
+
+def ega_only(handler=None, *, bepulga: bool = False):
+    """Biznes ilovasi (`web/ega.py`) — Telegram imzosi va Pro.
+
+    ⛔️ Panel cookie'si bu yerda O'QILMAYDI: ilova faqat Telegram ichida
+    ochiladi, imzo esa har so'rovda bor. Cookie'siz — boshqa sayt egasining
+    nomidan so'rov yubora olmaydi (CSRF), panel sessiyasi ham bu yoqqa o'tmaydi.
+    ⛔️ `user_id` FAQAT imzodan. So'rovdagi hech qanday maydon «kimning
+    ma'lumoti» ekanini hal qilmaydi.
+    Pro HAR so'rovda tekshiriladi: tarif tugasa, ilova ham shu zahoti yopiladi.
+    `bepulga=True` — Pro'siz ham o'tadi (faqat «men kimman» so'rovi)."""
+    if handler is None:
+        return functools.partial(ega_only, bepulga=bepulga)
+
+    @functools.wraps(handler)
+    async def wrapper(request: web.Request):
+        user_id = imzodan_user_id(request)
+        if user_id is None:
+            return web.json_response({"error": "imzo"}, status=401)
+        yozuv = request.method != "GET"
+        if chastota_oshdimi(f"ega:{'w' if yozuv else 'r'}:{user_id}",
+                            EGA_YOZUV_LIMIT if yozuv else EGA_OQISH_LIMIT):
+            return web.json_response(
+                {"error": "Juda ko'p so'rov. Bir daqiqadan keyin urinib ko'ring."}, status=429)
+        if await database_module.is_banned(user_id):
+            return web.json_response({"error": "bloklangan"}, status=403)
+        if not (BIZNES_ILOVA_OCHIQ or await database_module.is_superadmin(user_id)):
+            return web.json_response({"error": "yopiq"}, status=403)
+        request["user_id"] = user_id
+        request["pro"] = await database_module.pro_tarifmi(user_id)
+        if not request["pro"] and not bepulga:
+            return web.json_response({"error": "pro"}, status=402)
         return await handler(request)
     return wrapper
 

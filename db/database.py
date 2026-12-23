@@ -682,6 +682,12 @@ async def create_users_table():
         # NULL — hali ko'rilmagan. Bilimga faqat egasi «✅ Qo'shish» bossa tushadi.
         await conn.execute(
             "ALTER TABLE biznes_loyiha ADD COLUMN IF NOT EXISTS fakt_taklif JSONB")
+        # Uzatilgan savolga egasi chatda javob berdimi (Biznes ilovasidagi
+        # «Sizdan javob kutyapti»). Holat (`uzatildi`) o'zgarmaydi: egasi avval
+        # «hozir» deb yozsa, keyingi haqiqiy javobi bilim taklifiga kerak.
+        await conn.execute(
+            "ALTER TABLE biznes_loyiha ADD COLUMN IF NOT EXISTS hal "
+            "BOOLEAN NOT NULL DEFAULT FALSE")
         # Dublikat update himoyasi (AUDIT 7.1): deploy paytida eski jarayon
         # update'ni olib, offsetni tasdiqlamay o'lsa, yangisi uni qayta oladi —
         # avtomat ikki marta javob berardi. RAM qayta ishga tushishdan
@@ -2275,6 +2281,11 @@ async def biznes_loyiha_eskirt(owner_id: int, chat_id: int,
                 "UPDATE biznes_loyiha SET holat = 'eskirgan' "
                 "WHERE owner_id = $1 AND chat_id = $2 AND holat = 'kutmoqda'",
                 owner_id, chat_id)
+            # Ilovadagi ro'yxatdan chiqadi (ustun izohi: migratsiyada).
+            await conn.execute(
+                "UPDATE biznes_loyiha SET hal = TRUE "
+                "WHERE owner_id = $1 AND chat_id = $2 AND holat = 'uzatildi'",
+                owner_id, chat_id)
     if juftlandi:
         biznes_keshni_bekor(owner_id)      # uslubning «tuzatishlar» qismi o'zgardi
 
@@ -2575,6 +2586,93 @@ async def biznes_chatlar(owner_id: int, limit: int = 10) -> List[Dict[str, Any]]
             LIMIT $3
             ''', owner_id, -owner_id, limit)
     return [dict(r) for r in rows]
+
+
+# ── BIZNES ILOVASI (mini app, `web/ega.py`) ─────────────────────────
+@with_db_retry()
+async def biznes_ilova_kun(owner_id: int, kun) -> Dict[str, Any]:
+    """«Bugun» ekrani: bugungi bot ishi vaqti bilan, bugungi yozishma va oy
+    jami. Qaysi javobni BOT yozgani tarixda yo'q (`assistant` — egasi ham),
+    shuning uchun ikkalasi alohida qaytadi, juftlashni `ega.kun_voqealari`
+    qiladi. Kun va oy — Toshkent bo'yicha."""
+    global pool
+    if pool is None:
+        await create_db_pool()
+    turlar = ["biznes_avtojavob", "biznes_yuborildi", "biznes_uzatish"]
+    async with pool.acquire() as conn:
+        faollik = await conn.fetch(
+            "SELECT activity_type AS tur, activity_time AS vaqt FROM user_activity "
+            "WHERE user_id = $1 AND activity_type = ANY($3::text[]) "
+            "AND activity_time >= ($2::date::timestamp AT TIME ZONE 'Asia/Tashkent') "
+            "AND activity_time < (($2::date + 1)::timestamp AT TIME ZONE 'Asia/Tashkent') "
+            "ORDER BY activity_time", owner_id, kun, turlar)
+        # `thread_id < 0` — qisman indeks uchun (`biznes_faol_chatlar` izohi).
+        xabarlar = await conn.fetch(
+            "SELECT chat_id, role, LEFT(content, 300) AS content, created_at "
+            "FROM chat_messages WHERE thread_id = $1 AND thread_id < 0 "
+            "AND created_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Tashkent') "
+            "AND created_at < (($2::date + 1)::timestamp AT TIME ZONE 'Asia/Tashkent') "
+            "ORDER BY id DESC LIMIT 3000", -owner_id, kun)
+        oy_javob = await conn.fetchval(
+            "SELECT COUNT(*) FROM user_activity "
+            "WHERE user_id = $1 AND activity_type = ANY($3::text[]) AND activity_time >= "
+            "(date_trunc('month', $2::date::timestamp) AT TIME ZONE 'Asia/Tashkent')",
+            owner_id, kun, turlar[:2])
+        # Kartotekadan, yozishmadan emas: eski xabarlar siqilib o'chadi.
+        oy_mijoz = await conn.fetchval(
+            "SELECT COUNT(*) FROM biznes_mijoz WHERE owner_id = $1 AND oxirgi >= "
+            "(date_trunc('month', $2::date::timestamp) AT TIME ZONE 'Asia/Tashkent')",
+            owner_id, kun)
+    return {"faollik": [dict(r) for r in faollik],
+            "xabarlar": [dict(r) for r in reversed(xabarlar)],
+            "oy_javob": oy_javob or 0, "oy_mijoz": oy_mijoz or 0}
+
+
+@with_db_retry()
+async def biznes_ilova_kutayotgan(owner_id: int) -> List[Dict[str, Any]]:
+    """Egasidan javob kutayotgan savollar, yangisi birinchi: qoralama va
+    tanlov (`kutmoqda`) hamda avtomat egasiga o'tkazgani (`uzatildi`, egasi
+    hali yozmagan). 24 soat — undan keyin Telegram javobni qabul qilmaydi."""
+    global pool
+    if pool is None:
+        await create_db_pool()
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            # Ustun TIMESTAMP (mintaqasiz): `::timestamptz` siz ekrandagi soat
+            # baza mintaqasiga bog'liq bo'lardi (lokal bazada 5 soat xato, 2026-12-23).
+            "SELECT id, chat_id, mijoz_matni, loyiha, variantlar, holat, "
+            "yaratilgan::timestamptz AS yaratilgan "
+            "FROM biznes_loyiha WHERE owner_id = $1 "
+            "AND (holat = 'kutmoqda' OR (holat = 'uzatildi' AND NOT hal)) "
+            "AND yaratilgan > NOW() - make_interval(hours => $2::int) "
+            "ORDER BY id DESC LIMIT 200", owner_id, BIZNES_LOYIHA_TTL_SOAT)
+    natija, korilgan = [], set()
+    for r in rows:
+        if r["chat_id"] in korilgan:       # bitta mijoz — bitta qator, eng yangisi
+            continue
+        korilgan.add(r["chat_id"])
+        d = dict(r)
+        # asyncpg JSONB'ni kodeksiz satr qilib qaytaradi.
+        if isinstance(d["variantlar"], str):
+            d["variantlar"] = json.loads(d["variantlar"])
+        natija.append(d)
+    return natija
+
+
+@with_db_retry()
+async def biznes_ilova_suhbat(owner_id: int, chat_id: int,
+                              limit: int = 40) -> List[Dict[str, Any]]:
+    """Bitta mijoz bilan yozishma, eskisidan yangisiga. `thread_id =
+    -owner_id` — boshqa egasining shu odam bilan yozishmasi tushmaydi."""
+    global pool
+    if pool is None:
+        await create_db_pool()
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT role, content, created_at FROM chat_messages "
+            "WHERE chat_id = $1 AND thread_id = $2 AND thread_id < 0 "
+            "ORDER BY id DESC LIMIT $3", chat_id, -owner_id, limit)
+    return [dict(r) for r in reversed(rows)]
 
 
 # ── 4-BOSQICH: hisobot, javobsiz chatlar, kartoteka, panel ──────────

@@ -216,7 +216,7 @@ async def chiqish(request: web.Request):
 # `logo.jpg` ATAYLAB tegilmaydi (faqat .css/.js) — `REJA.md` 3.2.1
 # ga ko'ra logotip manzili bitta va o'zgarmas.
 _STATIK_RE = re.compile(r'(?:href|src)="(/static/[^"?]+\.(?:css|js))"')
-_SAHIFA_KESH: Optional[str] = None
+_SAHIFA_KESH: dict[str, str] = {}
 
 
 def _versiyala(html: str) -> str:
@@ -262,12 +262,19 @@ async def csp_hisobot(request: web.Request):
     return web.Response(status=204)
 
 
+def _html(fayl: str) -> web.Response:
+    if fayl not in _SAHIFA_KESH:
+        _SAHIFA_KESH[fayl] = _versiyala((STATIC / fayl).read_text(encoding="utf-8"))
+    return web.Response(text=_SAHIFA_KESH[fayl], content_type="text/html")
+
+
 async def sahifa(request: web.Request):
-    global _SAHIFA_KESH
-    if _SAHIFA_KESH is None:
-        _SAHIFA_KESH = _versiyala(
-            (STATIC / "panel.html").read_text(encoding="utf-8"))
-    return web.Response(text=_SAHIFA_KESH, content_type="text/html")
+    return _html("panel.html")
+
+
+async def biznes_sahifasi(request: web.Request):
+    """Biznes ilovasi — hammaga ochiladi (bepulga namuna); ma'lumot `/api/ega/*` da."""
+    return _html("biznes.html")
 
 
 def build_app() -> web.Application:
@@ -281,6 +288,10 @@ def build_app() -> web.Application:
     # (REJA 3.2). Import shu yerda: `api` ham `auth` ni chaqiradi.
     from web import api
     api.register(app)
+    # Pro egalar uchun Biznes ilovasi — o'z darvozasi bilan (`auth.ega_only`).
+    from web import ega
+    app.router.add_get("/biznes", biznes_sahifasi)
+    ega.register(app)
     # Instagram webhook va OAuth qaytishi — `/api/` ostida EMAS (ularni Meta
     # va brauzer chaqiradi, cookie yo'q); himoya o'sha modulda (imzo).
     from handlers import instagram

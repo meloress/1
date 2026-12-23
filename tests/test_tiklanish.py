@@ -247,6 +247,14 @@ async def main():
           matn.startswith("✅") and "abcdef1" in matn and "OpenAI ✓" in matn
           and "2 ta uzilgan" in matn and yuborildi[0][0] == 555
           and not yuborildi[0][2].get("disable_notification") and guruh == [])
+    tk.WEB_APP_URL = "https://misol.uz"
+    for ochiq in (False, True):
+        tk.BIZNES_ILOVA_OCHIQ = ochiq
+        yuborildi.clear()
+        matn = await tk.ozini_tekshir(None, qayta=0)
+        kb = yuborildi[0][2].get("reply_markup")
+        assert ("faqat sizga ochiq" in matn) is not ochiq, matn
+        assert bool(kb and kb.inline_keyboard[0][0].web_app.url.endswith("/biznes")) is not ochiq
 
     tk.TEKSHIRUVLAR = (("Baza", ok), ("Sandbox", doim_yiqiladi))
     yuborildi.clear()

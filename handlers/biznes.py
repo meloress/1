@@ -30,18 +30,18 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.methods import PostStory
 from aiogram.types import (BufferedInputFile, BusinessConnection, CallbackQuery,
-                           InlineKeyboardMarkup, InputProfilePhotoStatic,
-                           LinkPreviewOptions,
-                           InputStoryContentPhoto, Message)
+                           InlineKeyboardButton, InlineKeyboardMarkup,
+                           InputProfilePhotoStatic, LinkPreviewOptions,
+                           InputStoryContentPhoto, Message, WebAppInfo)
 
-from core.config import (BIZNES_AVTOMAT_OCHIQ, BIZNES_BILIM_MAX, BIZNES_NAMUNA_MAX,
+from core.config import (BIZNES_AVTOMAT_OCHIQ, BIZNES_BILIM_MAX, BIZNES_ILOVA_OCHIQ, BIZNES_NAMUNA_MAX,
                          BIZNES_FAKT_TAKLIF_MAX, BIZNES_HISOBOT_SOAT,
                          BIZNES_MERGE_WAIT, BIZNES_TOZALASH_KUN,
                          BIZNES_MODEL_TIMEOUT, BIZNES_PAUZA_SOAT, BIZNES_REJIMLAR,
                          BIZNES_KUTISH_SONIYA, BIZNES_KUTISH_VARIANT,
                          BIZNES_PAUZA_VARIANT, BIZNES_TOPSHIRIQ_MAX, BIZNES_YUBORILGAN_KUN,
                          BTN_DANGER,
-                         BTN_PRIMARY, BTN_SUCCESS, message_cost)
+                         BTN_PRIMARY, BTN_SUCCESS, WEB_APP_URL, message_cost)
 from core.loader import bot, logger
 from core import olchov
 from core.csv_fayl import csv_matn
@@ -2162,7 +2162,17 @@ async def _chatlar_royxati(uid: int) -> tuple[str, InlineKeyboardMarkup | None]:
         + [[pro_module.btn("👈 Sozlamalar", "bz:s")]])
 
 
-async def _ekran(user_id: int):
+async def _ilova_qatori(uid: int, message, matn: str = "📊 Biznes ilovasi") -> list | None:
+    """Mini app tugmasi. `web_app` tugma faqat shaxsiy chatda ruxsat etilgan —
+    guruhda u bilan BUTUN xabar rad etilardi. Chat noma'lum — tugmasiz."""
+    if not WEB_APP_URL or getattr(getattr(message, "chat", None), "type", None) != "private":
+        return None
+    if not (BIZNES_ILOVA_OCHIQ or await database.is_superadmin(uid)):
+        return None
+    return [InlineKeyboardButton(text=matn, web_app=WebAppInfo(url=f"{WEB_APP_URL}/biznes"))]
+
+
+async def _ekran(user_id: int, message=None):
     topilgan = database.biznes_egasi_ulanishi(user_id)
     ul = topilgan[1] if topilgan else None
     bilim = await database.biznes_bilim_ol(user_id)
@@ -2197,6 +2207,8 @@ async def _ekran(user_id: int):
         qator = [pro_module.btn("Instagram" if ig and ig[1]["yoqilgan"]
                                 else "Instagram ulash", "bz:ig", icon="instagram")]
         kb = InlineKeyboardMarkup(inline_keyboard=[*(kb.inline_keyboard if kb else []), qator])
+    if ilova := await _ilova_qatori(user_id, message):
+        kb = InlineKeyboardMarkup(inline_keyboard=[ilova, *(kb.inline_keyboard if kb else [])])
     return matn, kb
 
 
@@ -2237,9 +2249,13 @@ async def handle_biznes(message: Message, state: FSMContext) -> None:
     await state.clear()
     til_eslab(message.from_user)
     if not await database.pro_tarifmi(message.from_user.id):
-        await message.answer(_probez_matni(message.from_user.id))
+        # Bepul odam ilovani NAMUNA bilan ko'radi (egasi, 2026-12-23): Pro nima
+        # berishini matn emas, ishlab turgan do'kon tushuntiradi.
+        ilova = await _ilova_qatori(message.from_user.id, message, "👀 Namunani ko'rish")
+        await message.answer(_probez_matni(message.from_user.id), reply_markup=(
+            InlineKeyboardMarkup(inline_keyboard=[ilova]) if ilova else None))
         return
-    matn, kb = await _ekran(message.from_user.id)
+    matn, kb = await _ekran(message.from_user.id, message)
     if qator := await _mavzu_tugmasi(message):
         kb = InlineKeyboardMarkup(inline_keyboard=[*(kb.inline_keyboard if kb else []), qator])
     await message.answer(matn, reply_markup=kb)
@@ -2355,7 +2371,7 @@ async def handle_biznes_callback(query: CallbackQuery, state: FSMContext) -> Non
             ul = topilgan[1] if topilgan else None
             matn, kb = sozlama_matni(ul), _sozlama_kb(ul)
         else:
-            matn, kb = await _ekran(uid)
+            matn, kb = await _ekran(uid, query.message)
         try:
             await query.message.edit_text(matn, reply_markup=kb)
         except Exception:
@@ -2416,7 +2432,7 @@ async def handle_biznes_callback(query: CallbackQuery, state: FSMContext) -> Non
             return
         await database.biznes_rejim_yoz(uid, qism[2])
         logger.info(f"[BIZNES] rejim egasi={uid} -> {qism[2]}")
-        matn, kb = await _ekran(uid)
+        matn, kb = await _ekran(uid, query.message)
         try:
             await query.message.edit_text(matn, reply_markup=kb)
         except Exception:
@@ -2458,7 +2474,7 @@ async def handle_biznes_callback(query: CallbackQuery, state: FSMContext) -> Non
         oraliq = None if qism[2] == "-" else vaqt_ajrat(qism[2])
         await database.biznes_ish_vaqti_yoz(uid, oraliq)
         await query.answer(f"Javob beradigan soatlar: {oraliq or 'kun bo‘yi'}")
-        matn, kb = await _ekran(uid)
+        matn, kb = await _ekran(uid, query.message)
         await query.message.answer(matn, reply_markup=kb)
     elif amal == "w":
         await query.answer()
@@ -2600,8 +2616,11 @@ async def _egasi_tanlovga_javob(egasi: int, dm: int, lid: int, matn: str) -> Non
 
 async def _fakt_saqla(lid: int, egasi: int) -> str:
     r = await database.biznes_loyiha_ol(lid, egasi)
-    if (not r or r["variantlar"] is None or not r["yakuniy"]
-            or r["holat"] not in ("yuborildi", "tahrirlandi")):
+    # `uzatish_javob` — avtomat bilmay o'tkazgan savolga egasining javobi
+    # (Biznes ilovasidan); qolgani — tanlov (`variantlar`).
+    uzatish = bool(r) and r["holat"] == "uzatish_javob"
+    if (not r or not r["yakuniy"] or not (uzatish or (
+            r["variantlar"] is not None and r["holat"] in ("yuborildi", "tahrirlandi")))):
         return "Bu javob endi saqlanmaydi."
     yangi, xato = bilimga_fakt(await database.biznes_bilim_ol(egasi),
                                r["mijoz_matni"], r["yakuniy"])
@@ -2609,6 +2628,94 @@ async def _fakt_saqla(lid: int, egasi: int) -> str:
         return f"Saqlanmadi: biznes ma'lumotlari {xato}. /biznes → «📝 Biznes ma'lumotlari»"
     await database.biznes_bilim_yoz(egasi, yangi)
     return "✅ Eslab qoldim — biznes ma'lumotlari oxiriga qo'shildi."
+
+
+# ── Biznes ilovasi (mini app, `web/ega.py`) ─────────────────────────
+_HAL_QILINGAN = ("Bu savolga allaqachon javob berilgan yoki 24 soat o'tib ketgan. "
+                 "Suhbatni yangilab ko'ring.")
+
+
+async def ilovadan_javob(egasi: int, chat_id: int, matn: str,
+                         lid: int | None = None) -> tuple[bool, str, bool]:
+    """Egasi ilovada yozgan javob — mijozga EGASI NOMIDAN. Qaytadi: (ketdimi,
+    egasiga matn, «eslab qolsinmi?» so'ralsinmi).
+
+    Yangi yuborish yo'li EMAS: qoralama/tanlov — `loyihani_yubor`, qolgani —
+    `_topshiriq_yubor` (kartoteka, huquq, 24 soat tekshiruvi o'sha yerda).
+    `lid` + `chat_id` birga tekshiriladi: ikkalasi ham so'rovdan keladi."""
+    matn = (matn or "").strip()
+    if not matn:
+        return False, "Javob bo'sh.", False
+    if len(matn) > BIZNES_TOPSHIRIQ_MAX:
+        return False, f"Javob juda uzun: {len(matn)} belgi, chegara {BIZNES_TOPSHIRIQ_MAX}.", False
+    r = None
+    if lid is not None:
+        r = next((k for k in await database.biznes_ilova_kutayotgan(egasi)
+                  if k["id"] == lid and k["chat_id"] == chat_id), None)
+        if r is None:
+            return False, _HAL_QILINGAN, False
+    kartochka = _kartochka.get((egasi, chat_id))
+    if r and r["holat"] == "kutmoqda":
+        vs = r["variantlar"] or []
+        # Tayyor variant raqami bilan ketadi: uni model yozgan, egasining
+        # uslub namunasi emas (`loyihani_yubor`).
+        xulosa = await (loyihani_yubor(lid, egasi, variant=vs.index(matn)) if matn in vs
+                        else loyihani_yubor(lid, egasi, matn))
+        ketdi = xulosa.startswith("✅")
+        if ketdi and kartochka:
+            # `loyihani_yubor` kartochkani unutadi, tugmalarini esa bosilgan
+            # tugma o'zi oladi — bu yerda tugma bosilmagan.
+            _kartochka[(egasi, chat_id)] = kartochka
+            await _kartochka_hal(egasi, chat_id, tugmasini_ol=True)
+        return ketdi, "Yuborildi" if ketdi else _ilova_xatosi(xulosa), (
+            ketdi and r["variantlar"] is not None)
+    # Uzatilgan savol atomik egallanadi: ikki marta bosish — ikki xabar bo'lmasin.
+    if r and not await database.biznes_loyiha_band(lid, egasi, holat="uzatildi"):
+        return False, _HAL_QILINGAN, False
+    ketdi = False
+    try:
+        ketdi, tavsif = await _topshiriq_yubor(egasi, chat_id, matn)
+    finally:
+        if r:
+            await database.biznes_loyiha_yakun(
+                lid, egasi, "uzatish_javob" if ketdi else "uzatildi", matn if ketdi else None)
+    if not ketdi:
+        return False, _ilova_xatosi(tavsif), False
+    await _kartochka_hal(egasi, chat_id, tugmasini_ol=True)
+    await biznes_uslub.namuna_saqla(egasi, matn)
+    return True, "Yuborildi", r is not None
+
+
+def _ilova_xatosi(tavsif: str) -> str:
+    """Egasiga ko'rinadigan sabab — Telegram'ning inglizcha xatosisiz (u logda)."""
+    if "rad etdi" in tavsif or tavsif.startswith("❗ Yuborilmadi"):
+        return ("Yuborilmadi. Telegram faqat oxirgi 24 soatda yozgan mijozga javob "
+                "berishga ruxsat beradi. Chatni ochib, o'zingiz yozib ko'ring.")
+    return _TEG.sub("", tavsif)
+
+
+async def ilovadan_eslab(egasi: int, lid: int, ha: bool) -> tuple[bool, str]:
+    """«Bot buni eslab qolsinmi?» — ha/yo'q. Ikkalasida ham uzatilgan savol
+    ko'rilgan deb belgilanadi: ertalabki «Bilimga qo'shaymi?» uni yana so'ramasin."""
+    xulosa = await _fakt_saqla(lid, egasi) if ha else "✅ Eslab qolmayman."
+    ok = xulosa.startswith("✅")
+    if ok:
+        await database.biznes_fakt_belgila(egasi, {lid: None})
+    return ok, xulosa.lstrip("✅ ")
+
+
+async def mijozlar_faylini_yubor(egasi: int) -> bool:
+    """CSV egasining bot chatiga — ilova ichidan yuklab olish telefonda ishlamaydi
+    (`web/api.py` eksporti bilan bir sabab)."""
+    try:
+        # Mavzusiz yuborilsa har fayl YANGI mavzu ochardi (`_dm_yubor` izohi).
+        await bot.send_document(egasi, BufferedInputFile(
+            await _mijozlar_csv(egasi), filename=f"mijozlar-{_hozir():%Y%m%d}.csv"),
+            **mavzu_kwargs(await biznes_mavzusi(egasi)))
+        return True
+    except Exception as e:
+        logger.warning(f"[BIZNES] mijozlar fayli yuborilmadi egasi={egasi}: {e}")
+        return False
 
 
 def _bekormi(message: Message) -> bool:
@@ -2664,7 +2771,7 @@ async def process_bilim(message: Message, state: FSMContext) -> None:
     await database.biznes_bilim_yoz(message.from_user.id, toza)
     await state.clear()
     logger.info(f"[BIZNES] bilim egasi={message.from_user.id} belgi={len(toza)}")
-    matn, kb = await _ekran(message.from_user.id)
+    matn, kb = await _ekran(message.from_user.id, message)
     await message.answer("✅ Saqlandi.\n\n" + matn, reply_markup=kb)
 
 

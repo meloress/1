@@ -25,6 +25,7 @@ railway run python tests/eval_eslatma.py [--takror N]            # oddiy eslatma
 ```bash
 node --check web/static/panel.js        # panel JS sintaksisi
 node --check web/static/soz.js          # panel lug'ati (u ham JS)
+node --check web/static/biznes.js      # Biznes ilovasi (mini app)
 python -m compileall -q .               # butun daraxt kompilyatsiyasi
 ```
 
@@ -198,6 +199,7 @@ touching its code — the one-liner tells you *that* something breaks silently, 
 | `handlers/admin/`, `db/database.py` SQL, migrations, `core/config.py` label dicts | **`ADMIN.md`** |
 | `web/` | **`WEB_PANEL.md`** |
 | `handlers/biznes*.py`, `handlers/instagram.py` | **`BIZNES.md`** |
+| `web/ega.py`, `web/static/biznes.*` (the owner's mini app) | **`BIZNES.md`** «Biznes ilovasi» |
 | Railway, logs, which bot/token runs where | **`DEPLOY.md`** |
 | What a test guards | **`TESTLAR.md`** |
 | Anything from Bot API 10.3+ (drafts, rich messages, reverted attempts) | **`BOT_API_103.md`** |

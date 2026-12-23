@@ -123,7 +123,7 @@ async def yubor(lid, egasi, yangi_matn=None, variant=None):
     return "✅ Yuborildi."
 
 
-async def ekran(uid):
+async def ekran(uid, message=None):
     return "EKRAN", None
 
 

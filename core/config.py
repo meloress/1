@@ -955,6 +955,10 @@ OQIM_NOMI: Dict[str, str] = {
 # 4000 belgi o'zbekcha matn ≈ 1 726 token (`tiktoken`, o200k_base) —
 # token o'lchovi CHAT.md «Token budget» da. Oshirsangiz, `tiktoken` bilan qayta o'lchang.
 BIZNES_BILIM_MAX = 4000
+# Biznes ilovasi (mini app) hozircha FAQAT superadmin'ga ochiq (egasi, 2026-12-23:
+# avval o'zi ko'radi). Hammaga ochish — True qilib push; tugma, API va deploy
+# xabari shu bitta qiymatga qaraydi.
+BIZNES_ILOVA_OCHIQ = False
 # buyruq    — faqat egasining nuqtali buyruqlari (1-bosqich)
 # yordamchi — mijozga javob LOYIHASI egasiga, yuborishni egasi hal qiladi
 # kuzatuv   — faqat tarix (4-bosqich hisobotining xom ashyosi)

@@ -362,6 +362,12 @@ Some are structural guards rather than feature tests, and they earn their keep o
   refreshed — and its check 11 proves the panel goes through the *same* admin-removal
   gate as the bot. `test_web_promo.py` check 6 pins `extend=True` on gifted Pro (without
   it a gift wipes the days the user already had).
+- `test_web_ega.py` — the Biznes mini app API (`web/ega.py`), open to every user unlike the
+  panel. Sharpest: every `/api/ega/*` route is walked (no signature 401, banned 403, no Pro
+  402, a real **panel cookie** still 401) and, while `BIZNES_ILOVA_OCHIQ` is False, a Pro
+  stranger gets 403 and no button; a foreign `chat_id` is 404 and sends nothing; two
+  parallel answers to one question send **one** message; a rejected send gives the question
+  back; a price edit changes only the number and a stale `versiya` writes nothing.
 - `test_web_biznes.py` — Odamlar → **Biznes** and the «Biznes» block in the profile
   (2026-12-17). Offline. Check 1 is the state table: the panel may say «Ishlayapti» only
   when the bot would really answer (Pro, a live connection, `can_reply` outside `kuzatuv`,
