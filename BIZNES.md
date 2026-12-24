@@ -264,7 +264,8 @@ ko'radi. Avtomat-faqat `get_vision_reply` yo'li o'chirildi.
 | rasm | `[rasm: 1-3 gap]` | `rasm_tavsifi` — **mini** model (katta chelak emas), ≤800 px: **735 token** (1280 px = 1 605, o'lchangan) |
 | hujjat | `[hujjat: nom] boshidan 3000 belgi…` | `extract_text_from_document` — mahalliy, 0 token |
 | video / audio fayl | `[video]` / `[audio fayl]` | 0 |
-| stiker | — (LLM chaqirilmaydi) | 0 |
+| stiker / GIF | `[stiker 😂: …]` / `[GIF: …]` | mini model, ~200 / ~450 token, takrori 0 (`services/stiker.py`, `CHAT.md`) |
+| matndagi premium emoji | matn + `[premium emoji 👍: …]` | qisqa matnda (≤ 60 belgi, ≤ 3 ta) |
 
 - **Faqat kerak joyda pul:** `_aylantirsinmi()` — Yordamchi/Avtomat + o'qish huquqi + Pro.
   Kuzatuv/Buyruq — faqat belgi (`[rasm]`). Egasining rasmi/hujjati — belgi (u biladi); egasining
@@ -279,6 +280,10 @@ ko'radi. Avtomat-faqat `get_vision_reply` yo'li o'chirildi.
   — "to'lov keldi" dema, biznesda egasiga. Karta raqami — model + `_KARTA_RE` (kafolat).
   Yo'riqnoma: buyurtma/to'lovni «qabul qilindi» DEMA (eval'da hujjatdagi buyurtmaga shunday dedi).
 - Mini model `reasoning={"effort": "low"}` bilan — tavsif 4-5 s.
+- **Stiker va GIF** (2026-12-24): Avtomat bir og'iz gap bilan javob beradi; Yordamchi'da faqat
+  stiker/GIF/rahmat kelsa qoralama YO'Q (`faqat_rahmatmi`), tarixda bor. ⛔️ Egasining stikeri
+  bo'sh qaytadi: ochiq savolga «javob» bo'lib ketmasin. Sanog'i alohida (`stiker.KUNLIK`),
+  ovoz/rasm chegarasini yemaydi.
 - Eval: `chek*`, `ovoz_*`, `rasm_*`, `hujjat_injeksiya` + `QABUL` taqiqi; avtomat 102/102,
   qoralama 51/51. `test_biznes_media.py` (17).
 
@@ -1004,6 +1009,10 @@ identical text back.
   live eval showed it joining a football chat on a programming shift.
 - ⚠️ **The long dash (—) is removed in code** by `_navbat_odamdek`. The prompt forbids it,
   but it still appeared, and it is the most visible AI tell.
+- **Stickers and GIFs** (2026-12-24, `services/stiker.py`). Every one enters the group context
+  described. Only one sent as a reply to the owner gets an answer; the rest never call the model.
+  `nav.matnlar` keeps the RAW text: with the premium emoji note in it, a reaction (Telethon
+  reports it as an edit) would look like «tahrirladi».
 - **Memory.** The reply is JSON (`NAVBAT_SXEMA`: `javob` and `eslab`, at most 2 facts the
   *writer* said about themselves), so there is no extra model call. Facts go to the
   **separate** table `navbat_odamlar (egasi, odam)`. ⛔️ They never go into

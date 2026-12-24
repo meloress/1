@@ -31,6 +31,7 @@ from core.config import (BIZNES_HUJJAT_BELGI, BIZNES_HUJJAT_MAX_MB,
                          BIZNES_MEDIA_KUNLIK, BIZNES_OVOZ_MAX_SONIYA)
 from core.loader import bot, logger
 from db.database import TASHKENT_TZ
+from services import stiker
 from services.ai import extract_text_from_document, rasm_tavsifi, speech_to_text_smart
 
 RASM_MAX_TOMON = 800
@@ -46,7 +47,8 @@ _TIZIM_RE = re.compile(r"\[TIZIM XABARI:[^\]]*\]")
 
 def media_bormi(message: Message) -> bool:
     return any(getattr(message, k, None) for k in
-               ("voice", "video_note", "audio", "photo", "document", "video", "ig_media"))
+               ("voice", "video_note", "audio", "photo", "document", "video", "ig_media",
+                "sticker"))
 
 
 def _ruxsat(egasi: int) -> bool:
@@ -204,7 +206,8 @@ async def _ig_matn(message, egasi: int, aylantir: bool, mijoz: bool) -> str:
 async def media_matn(message: Message, egasi: int, aylantir: bool,
                      mijoz: bool = True) -> str:
     """Xabarning matn ko'rinishi (izoh bilan). Media yo'q bo'lsa — matn/izoh,
-    stiker kabi narsa — "" (LLM chaqirilmaydi, AUDIT 4.1).
+    egasining stikeri — "" (tarixga ham yozilmaydi: ochiq savolga «javob» bo'lib
+    ketmasin va model qavsli belgini uning uslubi deb o'rganmasin).
 
     `aylantir` — Yordamchi/Avtomat, o'qish huquqi va Pro. `mijoz=False` —
     egasi: faqat ovoz aylantiriladi (bot uning javobini bilishi kerak),
@@ -217,6 +220,12 @@ async def media_matn(message: Message, egasi: int, aylantir: bool,
         return message.text
     if not media_bormi(message):
         return izoh
+    if getattr(message, "sticker", None):
+        return await stiker.stiker_matni(message.sticker, egasi, aylantir) if mijoz else ""
+    # ⚠️ Telegram GIF'ga `document` ni ham to'ldiradi — hujjatdan OLDIN.
+    if getattr(message, "animation", None):
+        qism = await stiker.gif_matni(message.animation, egasi, aylantir and mijoz)
+        return "\n".join(x for x in (qism, izoh) if x)
     # ⚠️ Sanoq FAQAT haqiqatan aylantiriladigan media uchun yechiladi.
     # Ilgari tur tekshiruvidan oldin yechilardi: egasining rasmi/hujjati,
     # audio va video (hech qachon aylantirilmaydi) ham kunlik chegarani

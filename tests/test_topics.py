@@ -322,7 +322,7 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _MSG = kod(os.path.join(_ROOT, "handlers", "messages.py"))
 _amallar = _MSG.split("bot.send_chat_action(")[1:]
 check(28, "«yozmoqda / yuklamoqda» belgisi savol berilgan mavzuda",
-      len(_amallar) == 4 and all("mavzu_kwargs(thread_id)" in q.split("\n")[0] for q in _amallar))
+      len(_amallar) == 5 and all("mavzu_kwargs(thread_id)" in q.split("\n")[0] for q in _amallar))
 _PRO = kod(os.path.join(_ROOT, "handlers", "pro.py"))
 _inv = _PRO[_PRO.index("async def _send_invoice"):]
 _inv = _inv[:_inv.index("\nasync def ")]

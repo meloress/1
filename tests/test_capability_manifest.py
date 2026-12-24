@@ -136,7 +136,8 @@ check(7, "manifest 'ro'yxatdan tashqarisini da'vo qilma' qoidasini beradi",
 # `handlers/capabilities.py` dagi "NIMALARNI QILA OLMAYMAN" ekrani bilan
 # bir xil ro'yxat — model uni hech qachon ko'rmasdi.
 check(8, "video/YouTube/musiqa/mini app cheklovlari ham aytiladi",
-      all(s in pro for s in ("video/GIF", "YouTube", "music", "mini apps")))
+      all(s in pro for s in ("watching video", "YouTube", "music", "mini apps"))
+      and "stickers and GIFs" in pro)
 
 # Ovozli javob BOR, lekin model uni tanlay olmaydi (faqat foydalanuvchi
 # ovozli xabar yuborgan yo'lda yaratiladi) — bu ham aytilishi kerak,

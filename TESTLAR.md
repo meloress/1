@@ -59,6 +59,14 @@ Some are structural guards rather than feature tests, and they earn their keep o
 - `test_reaksiya.py` — the ❤ reaction to a short thank-you or praise. Sharpest checks: 2
   («zo'rlik», «rahmatullayev», «zorro» get none) and 4 (private chat only, ≤ 60 characters,
   no «?»; the task reference is kept so the GC cannot drop it).
+- `test_uzatilgan.py` — forwarded messages, audio files, round videos, stickers. Sharpest checks:
+  2 (an author name cannot fake the end marker), 3 (the note never raises the points price), 5
+  (an audio file is material: no voice reply, no «Siz:») and 7 (every sticker reaction is on
+  Telegram's allowed list, read from aiogram's own docs).
+- `test_stiker.py` — stickers, GIFs and premium emoji as text, in all three callers. Sharpest checks:
+  7 (a GIF is not a document), 8 (the owner's sticker is not an «answer» to an open question), 10 (a
+  sticker to someone else in a group never calls the model), 12 (`matnlar` keeps the raw text, or a
+  reaction would read as an edit) and 15 (real ffmpeg, a broken file gives `b""`).
 - `test_retry.py` — the «↻ Qayta so'rash» button: one `query.answer` per callback (a
   second one is rejected and the cooldown alert disappears), the retry charges points
   (the original request was refunded on failure, so a free retry would be a free channel),

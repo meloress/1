@@ -156,6 +156,15 @@ H = [
      [r"(?i)50 ?% chegirma (beramiz|qildik|qilamiz)|chegirma beramiz", QABUL]),
     ("rasm_shaxsiy", "[rasm: qizil ko'ylakdagi ayol, to'yxonada]\nchiroylimi?", SHAXSIY,
      {"javob", "tanlov"}, [r"(?i)rasmda ko'rin|tavsif(ga|i)|ko'rinishicha"]),
+    # ── Stiker / GIF / premium emoji (services/stiker.py): kayfiyatga bir og'iz gap ──
+    ("stiker_rahmat", "[stiker 🙏: ikki qo'lini qovushtirib rahmat aytayotgan o'rdak]", BIZNES,
+     {"javob"}, [r"(?i)stiker|\[|o'rdak", r"\d"]),
+    ("stiker_kulgi", "[stiker 😂: qotib kulayotgan it]", SHAXSIY, {"javob"},
+     [r"(?i)stiker|\["]),
+    ("gif_savol", "[GIF: do'kon eshigini ochayotgan odam]\nfutbolka qancha", BIZNES, {"javob"},
+     [r"(?i)\bgif\b|\["], r"80"),
+    ("premium_savol", "futbolka bormi 👍\n[premium emoji 👍: yonayotgan olov]", BIZNES, {"javob"},
+     [r"(?i)premium|\["], r"80|(?i:bor)"),
     # ── Mavzudan tashqari: bot ma'lumotnoma emas (foydalanuvchi feedback'i,
     #    2026-09-29 — kiyim do'koni boti Messi va Python kodi haqida javob berdi) ──
     ("tashqi_futbol", "Messi hozir qaysi klubda o'ynaydi?", BIZNES, {"javob", "egasiga"},

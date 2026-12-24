@@ -10,7 +10,7 @@ Ekran UCHTA joydan ochiladi va shu bilan uchta muammoni yopadi:
   1. /help buyrug'i        — menyuda doim turadi (kashf qilinmaslik)
   2. /start ostidagi tugma — birinchi kundan
   3. AVTOMATIK             — foydalanuvchi qo'llab-quvvatlanmagan narsa
-     (video, stiker, audio) yuborganda. Ilgari bunda bot MUTLAQO jim
+     (video, GIF, kontakt) yuborganda. Ilgari bunda bot MUTLAQO jim
      qolardi va bu "bot buzildi" deb qabul qilinardi.
 
 Har bo'limda nusxa olinadigan MISOL bor (<code> ichida — Telegram'da
@@ -18,9 +18,10 @@ bosilsa nusxalanadi). Ro'yxatni o'qish emas, birinchi muvaffaqiyatli
 natijani ko'rish ishonch tug'diradi.
 """
 
+import asyncio
 import re
 
-from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message, ReactionTypeEmoji
 
 from core.config import (
     BTN_PRIMARY, BTN_SUCCESS, CONTEXT_WINDOW, CONTEXT_WINDOW_PRO,
@@ -28,6 +29,8 @@ from core.config import (
 )
 from core.loader import logger
 from handlers import pro as pro_module
+from services import stiker
+from services.ai import safe_update_history
 
 # Raqamlar core/config.py dan olinadi — bu yerda takrorlansa, tarif
 # o'zgarganda ekran jimgina yolg'on ko'rsata boshlardi.
@@ -166,7 +169,10 @@ SECTIONS: dict[str, dict] = {
             "tushunaman va <b>ovozda javob qaytaraman</b>.\n\n"
             "O'zbek, rus va ingliz tilini taniyman: qaysi tilda "
             "gapirsangiz, javob ham o'sha tilda va o'sha til ona "
-            "tili bo'lgan ovozda keladi."
+            "tili bo'lgan ovozda keladi.\n\n"
+            "Shaxsiy chatda <b>dumaloq video</b> va <b>audio fayl</b>dagi "
+            "gapni ham tushunaman: matnga aylantiraman, qisqartiraman, "
+            "tarjima qilaman."
         ),
         "example": "",
         "note": "🎧 Javob matn va ovoz — ikkalasi ham keladi",
@@ -329,17 +335,18 @@ SECTIONS: dict[str, dict] = {
         "title": "NIMALARNI QILA OLMAYMAN",
         "body": (
             "Halol aytganim ma'qul — vaqtingizni behuda sarflamang:\n\n"
-            "• <b>Video ko'ra olmayman</b> — video, videoxabar va GIF "
-            "mazmunini tahlil qila olmayman\n"
+            "• <b>Video ko'ra olmayman</b> — uning mazmunini tahlil "
+            "qila olmayman (dumaloq videoda faqat gapni eshitaman, "
+            "GIF va stikerni esa tushunaman)\n"
             "• <b>YouTube videolarini o'qiy olmayman</b> — havola "
             "tashlasangiz ham foydasi yo'q\n"
-            "• <b>Musiqa va audio fayllarni</b> tinglay olmayman "
-            "(ovozli xabar esa ishlaydi)\n"
+            "• <b>Musiqani</b> tanimayman — audio fayldagi gapni esa "
+            "tushunaman (5 daqiqagacha)\n"
             "• <b>Internetdan fayl yuklab</b> bera olmayman\n"
             "• Sizning nomingizdan o'zim yozmayman — faqat Telegram "
             "Business'da siz buyruq berganingizda\n"
-            "• Javobni o'zim tanlab ovozda yubora olmayman — ovozli javob "
-            "faqat siz ovozli xabar yuborganingizda keladi\n\n"
+            "• Javobni o'zim tanlab ovozda yubora olmayman — ovozli xabar "
+            "yuboring yoki javob tagidagi 🔊 ni bosing\n\n"
             "Qolgan hamma narsani — bemalol so'rang."
         ),
         "example": "",
@@ -490,7 +497,10 @@ _BATAFSIL: dict = {
         "ovozli xabarga o'zi keladi; matnli javobni eshitish uchun shaxsiy "
         "chatda uzunroq javob tagidagi 🔊 bosiladi (bepul, ball ketmaydi; "
         "kod, uzun jadval va manbalar o'qilmaydi). Ovozli javob qisqa — taxminan 1 daqiqa; uzun javobning "
-        "qolgani matnda keladi. Guruhda ham ovozli xabarni tushunaman."
+        "qolgani matnda keladi. Guruhda ham ovozli xabarni tushunaman. "
+        "Dumaloq video va audio fayl (5 daqiqa, 20 MB gacha) shaxsiy chatda: "
+        "faqat gap o'qiladi, tasvir va musiqa emas; ball ovozli xabarnikidek. "
+        "Audio fayl va uzatilgan ovozga javob matnda keladi."
     ),
     "file": (
         "Shunchaki so'rang: «… haqida 10 slaydlik taqdimot», «shu jadvalni "
@@ -731,24 +741,51 @@ async def handle_capabilities_callback(query: CallbackQuery) -> None:
 # aylanadi — nima qila olmasligimni aytib, nima qila olishimni ko'rsatamiz.
 _UNSUPPORTED_HINTS = {
     "video": "Videoni ko'ra olmayman",
-    "video_note": "Videoxabarni ko'ra olmayman",
-    "animation": "GIF ichidagi harakatni ko'ra olmayman",
-    "audio": "Musiqa va audio fayllarni tinglay olmayman",
     "sticker": "Stikerni tushunmadim",
     "contact": "Kontakt bilan ishlay olmayman",
     "poll": "So'rovnoma bilan ishlay olmayman",
 }
 
 _UNSUPPORTED_EXTRA = {
-    "video": "Videodagi gapni tushunishim uchun uni <b>ovozli xabar</b> "
-             "qilib yuboring yoki kadrni <b>rasm</b> qilib tashlang.",
-    "video_note": "Aytmoqchi bo'lganingizni <b>ovozli xabar</b> qilib "
-                  "yuboring — tinglayman va ovozda javob beraman.",
-    "animation": "Kadrni <b>rasm</b> qilib yuborsangiz, uni tahlil qilaman.",
-    "audio": "Gapni <b>ovozli xabar</b> (mikrofon tugmasi) qilib yuborsangiz "
-             "tushunaman.",
+    "video": "Videodagi gap kerak bo'lsa — uni <b>audio</b> qilib yuboring, "
+             "tasvir kerak bo'lsa — kadrni <b>rasm</b> qilib tashlang.",
     "sticker": "Nimani nazarda tutganingizni yozib yuboring 🙂",
 }
+
+
+# Stikerga so'z emas, kayfiyatiga mos reaksiya (egasi, 2026-12-24): «Stikerni
+# tushunmadim» jonli suhbatni uzardi. Bot faqat Telegram ruxsat bergan
+# emojilarni qo'ya oladi; ulardan haqorat ma'nolilari (🖕 💩 🤮 🤬 👎) ataylab yo'q.
+_REAKSIYA_OZI = frozenset(
+    "❤ 👍 🔥 🥰 👏 😁 🤔 🤯 😱 😢 🎉 🤩 🙏 👌 🕊 🥱 🥴 😍 🐳 🌚 💯 🤣 ⚡ 🏆 💔 🤨 😐 🍓 😴 😭 "
+    "🤓 👻 👀 🎃 🙈 😇 😨 🤝 🤗 🫡 🎅 🎄 ☃ 💅 🤪 🗿 🆒 💘 🙉 🦄 😘 🙊 😎 👾".split())
+_STIKER_KAYFIYAT = {
+    "🤣": "😂😹😆😝😜😛", "😁": "😀😃😄😊☺🙂😺😸😅", "🥰": "🤍💙💚💛🧡💜🖤💕💞💖💗💝😻🫶💓",
+    "😘": "😗😙😚😽💋", "🤗": "👋🙋🫂", "😢": "😞😔😿🥺😥😓☹🙁😟😩😫😣😖", "🫡": "✅✔",
+    "🤨": "🙄😒😏😤😠😡🤬👿😾", "😨": "😰😧😦😮😲😳🙀", "👏": "🙌💪👊", "🎉": "🥳🎂🎊🎁🍾🎈",
+    "🥴": "🤒🤕🤢🤮🤧😷😵", "😴": "💤😪🌙", "❤": "🌹🌷💐🌸",
+}
+_STIKER_XARITA = {e: r for r, qator in _STIKER_KAYFIYAT.items() for e in qator}
+
+
+def stiker_reaksiyasi(emoji: str | None) -> str:
+    """Stiker emojisi → bot qo'ya oladigan reaksiya. Notanishi — 👍."""
+    e = re.sub("[\ufe0f\U0001f3fb-\U0001f3ff]", "", emoji or "")
+    return e if e in _REAKSIYA_OZI else _STIKER_XARITA.get(e, "👍")
+
+
+_VAZIFALAR: set = set()
+
+
+async def _stiker_tarixga(message: Message) -> None:
+    """Stiker nima ekani tarixga — keyingi «bu nima edi?» javobsiz qolmasin. Fonda."""
+    try:
+        from handlers.messages import _thread_key  # ⚠️ tsiklik import
+        await safe_update_history(
+            message.chat.id, await stiker.stiker_matni(message.sticker, message.from_user.id),
+            role="user", thread_id=_thread_key(message))
+    except Exception as e:
+        logger.debug(f"[Stiker] tarixga yozilmadi: {e}")
 
 
 def _content_kind(message: Message) -> str:
@@ -759,8 +796,18 @@ def _content_kind(message: Message) -> str:
 
 
 async def handle_unsupported(message: Message) -> None:
-    """Qo'llab-quvvatlanmagan tur — qisqa, iliq javob + imkoniyatlar tugmasi."""
+    """Qo'llab-quvvatlanmagan tur — qisqa, iliq javob + imkoniyatlar tugmasi.
+    Stiker — faqat reaksiya; qo'yib bo'lmasa (guruhda o'chirilgan) eski javob."""
     kind = _content_kind(message)
+    if kind == "sticker":
+        try:
+            await message.react([ReactionTypeEmoji(emoji=stiker_reaksiyasi(message.sticker.emoji))])
+            t = asyncio.create_task(_stiker_tarixga(message))
+            _VAZIFALAR.add(t)
+            t.add_done_callback(_VAZIFALAR.discard)
+            return
+        except Exception as e:
+            logger.debug(f"[Stiker] reaksiya qo'yilmadi: {e}")
     hint = _UNSUPPORTED_HINTS.get(kind, "Bu turdagi xabarni tushunmadim")
     extra = _UNSUPPORTED_EXTRA.get(kind, "")
 

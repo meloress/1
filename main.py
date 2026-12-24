@@ -13,7 +13,7 @@ from handlers.admin import daily as admin_daily
 from handlers.helpers import notify_inactive_users
 from handlers import messages as messages_module
 from handlers.messages import (
-    handle_start, handle_text, handle_photo, handle_document, handle_voice,
+    handle_start, handle_text, handle_photo, handle_document, handle_gif, handle_voice,
     handle_location,
     handle_research,
     router as generating_state_router,
@@ -257,8 +257,8 @@ async def main():
     # Texnik ta'til yoqilganda AI javob handlerlaridan OLDIN ishga tushishi shart —
     # aks holda oddiy foydalanuvchi xabari baribir GPT'ga yuborilib ketadi.
     general_router.message.register(
-        handle_maintenance_notice, F.text | F.photo | F.document | F.voice | F.location,
-        maintenance_gate
+        handle_maintenance_notice, F.text | F.photo | F.document | F.voice | F.video_note
+        | F.audio | F.location, maintenance_gate
     )
     # /pro, /promo, /gift ATAYLAB maintenance darvozasidan KEYIN: texnik
     # ta'til paytida o'chirilgan botga obuna sotish — refund manbai.
@@ -276,20 +276,22 @@ async def main():
     general_router.message.register(biznes_module.handle_mijozlar, Command("mijozlar"))
     general_router.message.register(handle_text, F.text, non_admin_predicate)
     general_router.message.register(handle_photo, F.photo, non_admin_predicate)
+    # ⚠️ handle_document dan OLDIN: Telegram GIF'ga `document` ni ham to'ldiradi.
+    general_router.message.register(handle_gif, F.animation, non_admin_predicate)
     general_router.message.register(handle_document, F.document, non_admin_predicate)
-    general_router.message.register(handle_voice, F.voice, non_admin_predicate)
+    general_router.message.register(handle_voice, F.voice | F.video_note | F.audio,
+                                    non_admin_predicate)
     # ⚠️ handle_unsupported (pastda) F.location ni ham ushlaydi, shuning
     # uchun bu QATOR UNDAN YUQORIDA turishi SHART — aks holda lokatsiya
     # yana «Joylashuv bilan ishlay olmayman» kartochkasiga tushib ketadi.
     general_router.message.register(handle_location, F.location, non_admin_predicate)
     # ⚠️ ENG OXIRIDA: bu handler qo'llab-quvvatlanmagan turlarni (video,
-    # stiker, audio...) ushlaydi va u YUQORIDAGILARDAN KEYIN turishi shart —
+    # stiker, GIF...) ushlaydi va u YUQORIDAGILARDAN KEYIN turishi shart —
     # aks holda o'zi ushlaydigan turlar ro'yxati kengayib ketsa, oddiy
     # rasm/hujjat oqimini bosib qolishi mumkin.
     general_router.message.register(
         capabilities.handle_unsupported,
-        F.video | F.video_note | F.animation | F.audio | F.sticker
-        | F.contact | F.poll,
+        F.video | F.sticker | F.contact | F.poll,
         non_admin_predicate,
     )
     dp.include_router(guest_router)

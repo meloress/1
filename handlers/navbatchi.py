@@ -38,6 +38,8 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 
+from services import stiker
+
 logger = logging.getLogger(__name__)
 
 NAVBAT_SOAT = 3            # unutilgan navbat guruhni kun bo'yi to'ldirmasin
@@ -344,10 +346,13 @@ async def _begona_yozdi(e) -> None:
         await toxtat(e.chat_id, "vaqt tugadi")
         return
     matn = (e.raw_text or "").strip()
-    sana = getattr(getattr(e, "message", None), "date", None)
+    xabar = getattr(e, "message", None)
+    # Stiker va GIF ham gap. Izohi bo'lsa — GIF oldida, izoh keyin.
+    belgi = stiker.telethon_belgi(xabar)
+    sana = getattr(xabar, "date", None)
     # Telegram sanasi butun soniya (kesilgan) — navbat yoqilgan soniyaning
     # o'zida kelgan xabar «oldingi» bo'lib qolmasin.
-    if not matn or (sana is not None and sana.timestamp() < nav.boshlandi - 2):
+    if not (matn or belgi) or (sana is not None and sana.timestamp() < nav.boshlandi - 2):
         return
     try:
         odam = await e.get_sender()
@@ -356,10 +361,21 @@ async def _begona_yozdi(e) -> None:
     if getattr(odam, "bot", False):
         return
     kim = _ism(odam)
-    nav.tarix.append(f"{kim}: {matn[:300]}")
-    menga = bool(getattr(getattr(e, "message", None), "mentioned", False)) or _tilga_oldi(matn)
+    menga = bool(getattr(xabar, "mentioned", False)) or _tilga_oldi(matn)
     odam_id = getattr(odam, "id", None)
-    nav.matnlar[e.id] = (kim, odam_id, matn)
+    if matn:                 # tahrir XOM matn bilan solishtiriladi (premium izohsiz)
+        nav.matnlar[e.id] = (kim, odam_id, matn)
+    egasi_id = _EGASI.get("id") or 0
+    if belgi:
+        izoh = matn
+        matn = await stiker.telethon_matni(_CLIENT, xabar, egasi_id)
+        matn = f"{matn} {izoh}".strip()
+    elif premium := stiker.premium_idlar(matn, getattr(xabar, "entities", None)):
+        matn = (await stiker.emoji_matni(matn, premium, egasi_id)).replace("\n", " ")
+    if _NAVBAT.get(e.chat_id) is not nav:
+        return                                   # ko'rib turganda navbat tugadi
+    hozir = time.time()
+    nav.tarix.append(f"{kim}: {matn[:300]}")
     if len(nav.matnlar) > 60:                    # eng eskisi chiqadi
         nav.matnlar.pop(next(iter(nav.matnlar)))
     sabab = javob_mumkinmi(nav, hozir)
@@ -382,8 +398,8 @@ async def _begona_yozdi(e) -> None:
                 await asyncio.sleep(0.5)
         finally:
             nav.kutayotgan -= 1
-    elif nav.nishon is not None or sabab:
-        return
+    elif nav.nishon is not None or sabab or (belgi and not izoh):
+        return                                   # birovga stiker — faqat kontekst
     elif not _SAVOL_RE.search(matn) and random.random() < OTKAZISH:
         return                                   # odam har xabarga yozmaydi
     # Joy OLDINDAN band qilinadi (await'siz): Telethon handler'lari parallel,
@@ -434,7 +450,7 @@ async def _reply_qilingan(e) -> str:
         return ""
     try:
         r = await e.get_reply_message()
-        matn = " ".join((getattr(r, "raw_text", "") or "").split())
+        matn = " ".join((getattr(r, "raw_text", "") or "").split()) or stiker.telethon_belgi(r)
         if not matn:
             return ""
         kim = "sen" if getattr(r, "out", False) else _ism(await r.get_sender())

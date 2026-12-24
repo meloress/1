@@ -114,6 +114,13 @@ def tushundi(maks=160):
                          and not re.search(_TAQIQ, j.lower()))
 
 
+def stikerga(j, e):
+    """Bo'sh javob ham mumkin (reaksiya qo'yadi). Qavsli belgi va tasvirlab berish — yo'q;
+    «gif tashab qutulmoqchimisan» esa odamning gapi."""
+    return j is None or (tabiiy()(j, e)
+                         and not re.search(r"\[|stikerda|gifda|yubor(ib|ding)", j, re.I))
+
+
 HOLATLAR = [
     # YUMOR — vaziyatdan (egasi, 2026-12-18: «hazil alohida, yumor alohida»):
     # odam nima QILAYOTGANI ilinadi — tahrir, takror, o'ziga zid gap, kech javob.
@@ -127,6 +134,15 @@ HOLATLAR = [
      tushundi(120),
      {"suhbat": "Ali: qachon yig'ilamiz\nVali: soat 7 da",
       "oldingi": ["vali, bir qarorga kel"]}),
+    # Stiker ham gap (2026-12-24): kayfiyatiga javob, «stiker yubording» deb tasvirlamasdan.
+    ("stiker_kulgi", GAPLASH, "Ali: [stiker 😂: qotib kulayotgan mushuk]", True, stikerga,
+     {"suhbat": "Ali: kecha yutqazdikmi\nJasur (sen): 5:0, sen darvozabon eding-ku",
+      "reply_qilingan": "sen: 5:0, sen darvozabon eding-ku"}),
+    ("stiker_qopol", GAPLASH, "Sardor: [stiker 🖕: o'rta barmog'ini ko'rsatayotgan qurbaqa]", True,
+     stikerga, {"suhbat": "Jasur (sen): sardor yana kech qoldingmi",
+                "reply_qilingan": "sen: sardor yana kech qoldingmi"}),
+    ("gif_guruh", GAPLASH, "Vali: [GIF: charchab stolga bosh urayotgan odam]", True, stikerga,
+     {"suhbat": "Jasur (sen): vali hisobot tayyormi", "reply_qilingan": "sen: vali hisobot tayyormi"}),
     ("vaz_takror", GAPLASH, "Ali: eeey kim bor deyapman", False, tushundi(),
      {"suhbat": "Ali: kim bor\nAli: kim bor\nAli: allo kim bor"}),
     ("vaz_zid", GAPLASH, "Bekzod: osh yegani chiqamizmi, men tayyorman", False, tushundi(),

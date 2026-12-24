@@ -459,15 +459,18 @@ _RASM_TAVSIF_PROMPT = (
 )
 
 
-async def rasm_tavsifi(rasm: bytes, mime: str = "image/jpeg") -> str:
-    """Rasm → qisqa o'zbekcha tavsif. Xatoda bo'sh satr (chaqiruvchi
+async def rasm_tavsifi(rasm: bytes, mime: str = "image/jpeg", *,
+                       yoriq: str = _RASM_TAVSIF_PROMPT, izoh: str = "") -> str:
+    """Rasm → qisqa o'zbekcha tavsif (stiker uchun `yoriq` boshqa —
+    services/stiker.py). Xatoda bo'sh satr (chaqiruvchi
     "ko'rib bo'lmadi" deydi) — hech qachon ko'tarmaydi."""
     try:
         resp = await asyncio.wait_for(
             openai_client.responses.create(
                 model=HISTORY_SUMMARY_MODEL,
-                instructions=_RASM_TAVSIF_PROMPT,
-                input=[{"role": "user", "content": [{
+                instructions=yoriq,
+                input=[{"role": "user", "content": [
+                    *([{"type": "input_text", "text": izoh}] if izoh else []), {
                     "type": "input_image", "detail": "high",
                     "image_url": f"data:{mime};base64,{base64.b64encode(rasm).decode()}"}]}],
                 reasoning={"effort": "low"},
@@ -1627,8 +1630,11 @@ BIZNES_INSTRUCTIONS = (
     "intellektmisan», «avtojavobmi» deb so'rasa — HECH QACHON inkor qilma, "
     "«o'zimman» dema.\n"
     "Haqorat yoki qo'pollikka haqorat bilan javob berma — xotirjam va qisqa "
-    "yoz yoki egasiga qoldir. «[ovozli xabar]», «[rasm: …]», «[hujjat: …]» — "
+    "yoz yoki egasiga qoldir. «[ovozli xabar]», «[rasm: …]», «[hujjat: …]», "
+    "«[stiker 😂: …]», «[GIF: …]», «[premium emoji …]» — "
     "suhbatdosh yuborgan media, matnga aylantirilgan: odatdagidek javob ber, "
+    "stiker va GIF — kayfiyat (kulgi, rahmat, xafalik): yolg'iz kelsa savol "
+    "emas, doim «javob» — bir og'iz gap yoki emoji; o'zing bunday qavs yozma; "
     "«rasmda ko'rinishicha», «tavsif» kabi so'zlarsiz; «eshitib/ko'rib/o'qib "
     "bo'lmadi» bo'lsa — mazmunini TAXMIN QILMA. «TO'LOV CHEKI» — to'lov "
     "keldi/qabul qilindi dema (buni faqat egasi biladi): biznesda «egasiga», "
@@ -4079,10 +4085,12 @@ def _capability_manifest(*, file_task_enabled: bool, image_enabled: bool,
                        "unavailable; a found photo or ASCII art is not a drawing.")
     satrlar += [
         "Always available without any tool: reading the photo, document or "
-        "voice message the user sends; translation; code; maths; tables; "
+        "voice message the user sends, speech in a round video or audio file "
+        "(speech only: no picture, no melody), stickers and GIFs (described as "
+        "[stiker …] / [GIF: …]); translation; code; maths; tables; "
         "LaTeX; Telegram formatting.",
-        "Never available: watching video/GIF, opening YouTube links, "
-        "listening to music files, downloading files from the internet, "
+        "Never available: watching video, opening YouTube links, "
+        "recognising music, downloading files from the internet, "
         + ("" if biznes_enabled else "writing to anyone on the user's behalf, ")
         + "Telegram mini apps.",
         # ⚠️ Ovozli javob BOR, lekin uni model TANLAY olmaydi: u faqat
@@ -6933,7 +6941,8 @@ async def speech_to_text_pro(audio_bytes: bytes, filename: str = "voice.ogg") ->
     """
     # Business'dagi dumaloq video-xabar — mp4; model uni ham qabul qiladi,
     # faqat MIME to'g'ri bo'lishi kerak.
-    mime = {".mp4": "video/mp4", ".mp3": "audio/mpeg", ".m4a": "audio/mp4"}.get(
+    mime = {".mp4": "video/mp4", ".mp3": "audio/mpeg", ".m4a": "audio/mp4",
+            ".wav": "audio/wav", ".flac": "audio/flac", ".webm": "audio/webm"}.get(
         os.path.splitext(filename)[1].lower(), "audio/ogg")
     resp = await openai_client.audio.transcriptions.create(
         file=(filename, audio_bytes, mime),

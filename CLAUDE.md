@@ -275,6 +275,11 @@ touching its code — the one-liner tells you *that* something breaks silently, 
   (`messages._MINNATDOR_RE`, a background task, never on every message). The prompt's
   OUTPUT CONTRACT 3 lays a substantive answer out for a phone (one ==marked== line, emoji
   mini-headings); `instructions` is ~100 characters under the `test_prompt_rules` 24 000 cap.
+- **Not the user's own words** — a forwarded message, an audio file and a forwarded voice reach
+  the model inside `_begona_matn()` (author, end marker). Its text must hold no
+  `_COMPLEX_KEYWORDS` word. A sticker gets a mood reaction, not a card.
+- **Stickers, GIFs, premium emoji** — `services/stiker.py` turns them into one described line for
+  the chat, Business and Navbatchi. ⛔️ A GIF also has `document` set: check `animation` first.
 - **Memory** — `_compress_old()` deletes raw rows only **after** the summary is saved; the
   summary model is a mini one; `/new` deletes the summary too.
 - **Topics** — `_thread_key()` uses aiogram's own `is_topic_message`; a raw `bot.send_*`

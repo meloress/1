@@ -1185,6 +1185,46 @@ identically. The 1.5s merge window is a bonus: a location followed immediately b
 coordinate written into history would still be there tomorrow, and "nearest" would be
 answered from a stale position; the real one lives only in the 30-minute RAM record.
 
+**Speech in a round video or an audio file** (2026-12-24, `handle_voice`). `F.voice |
+F.video_note | F.audio` share one handler; two meanings are kept apart. A voice message or a
+round video is the user's **own** speech: a question, answered in voice too. An audio file or a
+**forwarded** voice is material (`begona`): the transcript goes to the model inside
+`_begona_matn()`, the echo says «Yozuvdagi gap», the answer is text only. Audio is capped at
+`AUDIO_MAX_SONIYA` (300 s) and 20 MB (Telegram's own download limit for bots), checked before
+points are taken. Measured: the free Google STT read a 191 s Uzbek recording almost completely in
+27 s, so the status indicator runs meanwhile. A song gives no speech → an honest line and a refund.
+An ordinary video still goes to `handle_unsupported`: the user means the picture, which nobody sees.
+
+**A forwarded message is not the user's words** (`_uzatilgan`, `_kimdan_uzatilgan`). Text, photo
+and document captions get a header with the author, an end marker and a short instruction (answer
+a question, summarise a long post, warn about a scam). Without it a channel post read as the
+user's own order. ⚠️ The instruction must contain no `_COMPLEX_KEYWORDS` word, or every forward
+costs the expensive level (`test_uzatilgan.py` 3). The author's name is stripped of brackets, so
+it cannot fake the end marker. A message the user forwards from themselves stays plain.
+
+**A sticker gets a reaction, not a sentence** (`capabilities.stiker_reaksiyasi`): the sticker's
+own emoji when Telegram allows it as a reaction, else a mood match, else 👍. If the reaction is
+refused, the old card still answers. What the sticker showed goes to history in the background, so
+«bu nima edi?» has an answer.
+
+**Stickers, GIFs and premium emoji become one short line** (`services/stiker.py`, 2026-12-24), used
+by the private chat, Business and Navbatchi: `[stiker 😂: qotib kulish]`, `[GIF: …]`,
+`[premium emoji 👍: …]`. The mini model writes it (`ai.rasm_tavsifi` with its own `yoriq`): ~200
+tokens for a sticker, ~450 for a GIF, 1-3 s, then cached by `file_unique_id`, so a repeat is free.
+
+- **Moving pictures are read from 4 frames** (ffmpeg, 2x2). From one frame a Homer sinking into a
+  bush was «karaxt Homer» and a clip with a black first frame was «bo'sh ekran». No ffmpeg, a
+  failure or a file over 10 MB falls back to Telegram's thumbnail. A `.tgs` is always the thumbnail.
+- ⛔️ ffmpeg opens a stranger's file: it gets an empty environment (no tokens), runs as `nobody` when
+  the bot is root, and has a time limit.
+- ⛔️ Telegram fills `document` for a GIF too, so `handle_gif` is registered **before**
+  `handle_document` and `media_matn` checks `animation` first. Before this an mp4 GIF went down
+  the document path.
+- Premium emoji are read only in a short text (≤ 60 characters, ≤ 3 emoji). In a long one they are
+  decoration, and the plain emoji is in the text anyway.
+- `KUNLIK` (150 new pictures per person or owner a day) caps the spend; past it only the free marker
+  stays. Brackets are stripped from the description, so text in a picture cannot close the marker.
+
 `handle_location` must stay registered **before** `capabilities.handle_unsupported`,
 which still matches the other unhandled types; `F.location` was removed from that list.
 And `location_message` had to be added to `ACTIVITY_TYPES` (at the time still two

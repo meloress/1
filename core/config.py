@@ -1016,6 +1016,9 @@ BIZNES_MODEL_TIMEOUT = 60
 # Media → matn (handlers/biznes_media.py). Ovoz chegarasi — STT narxi daqiqaga;
 # undan uzuni egasiga ("juda uzun, eshitilmadi"). Hujjatdan faqat boshi.
 BIZNES_OVOZ_MAX_SONIYA = 180
+# Oddiy chatdagi audio fayl. O'lchangan (2026-12-24): bepul STT 191 s yozuvni
+# 27 s da deyarli to'liq o'qidi; undan ancha uzuni odamni kutdirib qo'yadi.
+AUDIO_MAX_SONIYA = 300
 BIZNES_HUJJAT_MAX_MB = 10
 BIZNES_HUJJAT_BELGI = 3000
 # Egasi bo'yicha kuniga aylantirishlar (STT + rasm): bitta suhbatdosh 500 ta

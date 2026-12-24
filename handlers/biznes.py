@@ -47,6 +47,7 @@ from core import olchov
 from core.csv_fayl import csv_matn
 from core.memory import get_text_merge_lock, text_merge_buffers
 from db import database
+from services import stiker
 from services.ai import (BIZNES_MANBA, BIZNES_SXEMA, biznes_fakt_ajrat, biznes_kun_xulosasi,
                          biznes_qaror_ajrat, egasiga_ajrat, tanlov_ajrat,
                          get_gpt_reply, safe_update_history)
@@ -723,8 +724,11 @@ async def biznes_xabar(message: Message):
             # oxirgi `user` sifatida oladi, oldin yozilsa ikki marta ko'rardi.
             # Media — matnga aylanish VAZIFASI navbatga tushadi: "rasm" va
             # undan keyingi "shu bormi?" bitta so'rov bo'ladi, tartib saqlanadi.
+            premium = [] if media else stiker.premium_idlar(
+                matn, getattr(message, "entities", None))
             await _navbatga(message, biznes_media.media_matn(message, egasi, True)
-                            if media else matn, biznes_thread(egasi))
+                            if media else stiker.emoji_matni(matn, premium, egasi)
+                            if premium else matn, biznes_thread(egasi))
             olchov.qosh(natija="navbatga")
             return
         await _bir_marta(egasi, "can_reply", ul["owner_chat"],
@@ -1102,7 +1106,8 @@ def mijoz_yoriqnomasi(bilim: str, avtomat: bool = False,
 # egasining kirill xabari mijozning lotin savolini «kirill» qilib qo'ymasin.
 _IQTIBOS_BELGI = 300
 _MEDIA_NOMI = (("photo", "rasm"), ("video", "video"), ("voice", "ovozli xabar"),
-               ("video_note", "video xabar"), ("document", "hujjat"), ("sticker", "stiker"))
+               ("video_note", "video xabar"), ("animation", "GIF"),
+               ("document", "hujjat"), ("sticker", "stiker"))
 
 
 def iqtibos_qatori(matn: str, ozi: bool) -> str:
@@ -1121,6 +1126,7 @@ def javob_konteksti(message) -> str:
         return ""
     matn = (getattr(getattr(message, "quote", None), "text", None)
             or getattr(r, "text", None) or getattr(r, "caption", None)
+            or (f"(stiker {r.sticker.emoji or ''})" if getattr(r, "sticker", None) else "")
             or next((f"({nom}, matnsiz)" for maydon, nom in _MEDIA_NOMI
                      if getattr(r, maydon, None)), ""))
     if not matn:
@@ -1242,12 +1248,13 @@ async def buferlarni_saqla() -> None:
 # qadamni qoralama aytadi.
 _RAHMAT_RE = re.compile(
     r"^(?:(?:katta\s+)?(?:rahmat|raxmat|рахмат|рахмет|спасибо|спс|thanks?|thank\s+you)"
-    r"|[👍👌🙏🤝❤♥️+]+)[\s!.,)]*$", re.I)
+    r"|[👍👌🙏🤝❤♥️+]+|\[(?:stiker|GIF)\b[^\]]*\])[\s!.,)]*$", re.I)
 
 
 def faqat_rahmatmi(matn: str) -> bool:
-    """Har qatori faqat minnatdorchilik/tasdiq belgisi. Sof — testda."""
-    qatorlar = [q.strip() for q in matn.splitlines() if q.strip()]
+    """Har qatori faqat minnatdorchilik/tasdiq belgisi, stiker yoki GIF. Sof — testda."""
+    qatorlar = [q.strip() for q in matn.splitlines()
+                if q.strip() and not q.startswith("[premium emoji")]
     return bool(qatorlar) and all(_RAHMAT_RE.match(q) for q in qatorlar)
 
 
