@@ -31,7 +31,7 @@ from services import avto_tatil
 from services.file_task_quota import FileTaskQuota, DailyQuota
 from services.sandbox import run_in_sandbox
 from services.vidjet import bloklar_matnga
-from services.ovoz_matni import bolaklarga, madina_uchun, valyuta_soz
+from services.ovoz_matni import bolaklarga, jadval_ovozga, madina_uchun, valyuta_soz
 from services import namoz, obhavo, valyuta
 
 try:
@@ -6320,10 +6320,15 @@ async def get_openai_reply(
                             # topib ber» deb qayta so'raganda eskisini
                             # qaytarish emas, ROSTINI aytish kerak —
                             # aks holda model o'zi bir narsa to'qiydi.
+                            # Lekin rasmni model O'ZI qidirgan bo'lsa (palov
+                            # retsepti, 2026-12-24) «Rasm topilmadi» degan
+                            # gap foydalanuvchi so'ramagan shovqin edi.
                             tool_output += (
                                 "\n⚠️ Mos YANGI rasm topilmadi (avval "
-                                "yuborilganlari hisobga olinmadi). Javobda "
-                                "buni ochiq ayting, rasm belgisi YOZMANG.\n")
+                                "yuborilganlari hisobga olinmadi). Rasm belgisi "
+                                "YOZMANG. Foydalanuvchi o'zi rasm so'ragan "
+                                "bo'lsa — buni ochiq ayting; so'ramagan bo'lsa — "
+                                "rasm haqida umuman gapirmang.\n")
 
                     # ⚠️ JIM QAYTGAN TOOL — kontekst portlashining sababi.
                     # images_only da veb natijasi yo'q, ya'ni rasm ham
@@ -6331,7 +6336,8 @@ async def get_openai_reply(
                     # takrorlab yurardi. Aniq matn qaytaramiz.
                     if not tool_output.strip():
                         tool_output = ("Mos rasm topilmadi. Javobni rasmsiz "
-                                       "yozing — qayta qidirmang.")
+                                       "yozing — qayta qidirmang. Foydalanuvchi "
+                                       "rasm so'ramagan bo'lsa, bu haqda gapirmang.")
                 else:
                     tool_output = "Qidiruv so'rovi bo'sh bo'lgani uchun bajarilmadi."
 
@@ -6591,6 +6597,17 @@ _EMOJI_RE = re.compile(
 # news/2026/09/12/...)` to'liq, URL'i bilan ovozga chiqardi.
 _SPEECH_FOOTNOTE_RE = re.compile(r"\[\^[^\]\n]{1,20}\]:?")
 _SPEECH_URL_RE = re.compile(r"(?:https?://|www\.)\S+")
+_SPEECH_JADVAL_RE = re.compile(r"^[ \t]*\|?[ \t]*:?-{3,}[-:| \t]*$\n?", re.M)
+_SPEECH_BAND_RE = re.compile(r"^[ \t]*[-•*][ \t]+(?:\[[ xX]\][ \t]*)?", re.M)
+
+
+# Sarlavha + |---| + qatorlar. Ovozga faqat qatorlar («Olma, 100 so'm.»).
+_SPEECH_TABLE_RE = re.compile(
+    r"^[ \t]*\|.*\n[ \t]*\|?[ \t]*:?-{3,}[-:| \t]*(?:\n|\Z)((?:[ \t]*\|.*(?:\n|\Z))*)", re.M)
+
+
+def _jadval_ovozga(m: re.Match) -> str:
+    return jadval_ovozga([q.strip().strip("|").split("|") for q in m[1].splitlines()]) + "\n"
 
 
 def clean_text_for_speech(text: str, max_belgi: int | None = None) -> str:
@@ -6610,6 +6627,8 @@ def clean_text_for_speech(text: str, max_belgi: int | None = None) -> str:
     Ikkala tarif ham shu funksiyadan o'tadi: bepul (edge-tts / Gemini)
     ham, Pro (OpenAI TTS) ham. Tuzatish shu yerda — chaqiruvchida emas.
     """
+    # 0. Kod bloki — ekran uchun. Ilgari «def main qavs…» deb to'liq o'qilardi.
+    text = _SPEECH_TABLE_RE.sub(_jadval_ovozga, _CODE_FENCE_RE.sub("", text))
     # 1. Oxiridagi manbalar ro'yxati. Ekrandagidan farqli: bu yerda
     #    BITTA manba ham yetarli, chunki u ham to'liq o'qilib ketadi.
     # Test belgilari (`? + -`) o'qilsa, javob savoldan oldin aytilib qo'yardi.
@@ -6627,14 +6646,24 @@ def clean_text_for_speech(text: str, max_belgi: int | None = None) -> str:
 
     text = text.replace("`", "'")
     text = re.sub(r"<[^>]+>", "", text)
-    text = text.replace("$$", "").replace("$", "")
+    # Formula belgisi ketadi, NARXniki qoladi: ilgari hamma `$` o'chib, «$100»
+    # har bir ovozda valyutasiz «yuz» bo'lib o'qilardi (2026-12-24).
+    text = _RICH_MATH_INLINE_RE.sub(r"\1", _RICH_MATH_BLOCK_RE.sub(r"\1", text))
+    text = re.sub(r"(?<!\d)(?<!\d\s)\$(?!\s?\d)", "", text)
     # 2. `[nom](url)` -> `nom`. HTML teglaridan KEYIN: `<a href=...>`
     #    allaqachon olib tashlangan bo'ladi.
     text = _CELL_LINK_RE.sub(r"\1", text)
     # 3. Izoh belgisi (`[^1]`) va qolgan yalang'och havolalar.
     text = _SPEECH_FOOTNOTE_RE.sub("", text)
     text = _SPEECH_URL_RE.sub("", text)
+    # «Sozlamalar → Batareya»: strelka emoji bilan birga o'chib, so'zlar
+    # pauzasiz qo'shilib ketardi. Vergul — pauza.
+    text = re.sub(r"[ \t]*(?:[→⇒➡➜]\uFE0F?|->|=>)[ \t]*", ", ", text)
     text = _EMOJI_RE.sub("", text)
+    # Ro'yxat belgisi, `[ ]` katakcha va jadvalning |---| qatori ovozga
+    # xom holda ketardi (2026-12-24). `|` olib tashlanishidan OLDIN.
+    text = _SPEECH_JADVAL_RE.sub("", text)
+    text = _SPEECH_BAND_RE.sub("", text)
     text = _MD_MARKERS_RE.sub("", text)
     return _ovozga_qisqart(re.sub(r"[ \t]{2,}", " ", text).strip(),
                            max_belgi or OVOZ_MAX_BELGI)
@@ -6800,9 +6829,14 @@ async def text_to_speech(text: str, filename: str) -> str:
     # o'sha-o'sha ishlaydi — ya'ni zaxira alohida yozilmagan, mavjud yo'l
     # zaxira bo'lib xizmat qiladi.
     if lang == "uz":
+        # Ikkala o'zbek ovoziga: «$100» — «100 dollar» (so'z tartibi ovozga bog'liq bo'lmasin).
+        speech_text = valyuta_soz(speech_text)
         gemini_out = await _gemini_tts(speech_text, filename)
         if gemini_out:
             return gemini_out
+        # Faqat edge-tts uchun: Madina raqam, birlik va ASCII tutuq belgisini
+        # noto'g'ri o'qiydi (o'lchov: services/ovoz_matni.py).
+        speech_text = madina_uchun(speech_text)
 
     voice, rate = _TTS_VOICES.get(lang, _TTS_VOICES["uz"])
     logger.info(f"[TTS] til={lang} ovoz={voice}")

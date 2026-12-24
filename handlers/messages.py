@@ -13,7 +13,7 @@ from aiogram import Router
 from aiogram.types import (
     Message, CallbackQuery, FSInputFile, BufferedInputFile, InputSticker,
     InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardRemove,
-    ReplyParameters,
+    ReactionTypeEmoji, ReplyParameters,
 )
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -415,7 +415,14 @@ async def _telegram_api_request(method: str, payload: dict, *,
                 return data.get("result")
             # Telegram javob berdi va rad etdi — xabar YARATILMAGAN,
             # ya'ni boshqa ko'rinishda qayta urinish xavfsiz.
-            logger.debug(f"Telegram API {method} failed: {data}")
+            if method == "sendRichMessage":
+                # Boy xabar rad etilsa javob oddiy matnga tushadi — ilgari bu
+                # jim edi (debug), format qanchalik yetib borayotgani loglardan
+                # ko'rinmasdi (2026-12-24). Sabab bilan, qisqa.
+                logger.warning(f"[Rich] rad etildi (chat={payload.get('chat_id')}): "
+                               f"{str(data.get('description'))[:200]}")
+            else:
+                logger.debug(f"Telegram API {method} failed: {data}")
             if outcome is not None:
                 outcome.append(OUTCOME_REJECTED)
             return None
@@ -1527,6 +1534,8 @@ _UZ_KIRILL_HARF = re.compile(r"[ўғқҳЎҒҚҲ]")
 # maydi, xolos.
 _KIRILL_SORALDI = re.compile(r"(?i)\bk[iy]?r+[iy]?l|кир?ил|крил|cyril|eski\s+(alifbo|yozuv)")
 _LOTIN_HARF = re.compile(r"[A-Za-z]")
+_KIRILL_BOR = re.compile(r"[\u0400-\u04FF]")
+_ARALASH_SOZ = re.compile(r"\w*(?:[A-Za-z][\u0400-\u04FF]|[\u0400-\u04FF][A-Za-z])\w*")
 # O'zbek kirillida YO'Q harflar: qozoq (ә ө ү ұ і ң һ), tojik (ӣ ӯ ҷ), rus (ы щ).
 # Shulardan biri bo'lsa matn o'zbekcha emas — қ/ғ/ҳ esa qozoq va tojikda ham bor.
 _BEGONA_KIRILL = re.compile(r"[әөүұіңһӣӯҷыщ]", re.I)
@@ -1558,6 +1567,14 @@ def _alifbo(javob: str, savol: str) -> str:
     if _KIRILL_SORALDI.search(savol) or _KIRILL_SORALDI.search(javob) or _BOSHQA_TIL.search(savol):
         return javob
     bolaklar = _ALIFBO_HIMOYA.split(javob)          # toq indekslar — himoyalangan
+    # Bitta so'z ichida ikki alifbo — «kamayса» (2026-12-24, jonli): model
+    # so'z o'rtasida kirillga sirpandi. ўғқҳ yo'q, ya'ni pastdagi shart uni
+    # ko'rmaydi. Lotin savolga bunday so'z hech qachon ataylab yozilmaydi.
+    if not _KIRILL_BOR.search(savol) and _ARALASH_SOZ.search(javob):
+        from handlers.biznes import uz_lotinga  # ⚠️ tsiklik: biznes → messages
+        bolaklar = [b if i % 2 else _ARALASH_SOZ.sub(lambda m: uz_lotinga(m.group()), b)
+                    for i, b in enumerate(bolaklar)]
+        javob = "".join(bolaklar)
     ochiq = "".join(bolaklar[::2])
     if (not _UZ_KIRILL_HARF.search(ochiq) or not _LOTIN_HARF.search(javob)
             or _BEGONA_KIRILL.search(ochiq)):
@@ -2945,8 +2962,32 @@ async def handle_text(message: Message, state: FSMContext):
         if await tasdiq_ushla(message):
             return
 
+    if message.chat.type == "private" and _MINNATDOR_RE.search(text_str) \
+            and len(text_str) <= 60 and "?" not in text_str:
+        # Javobni kutdirmaydi; havola saqlanadi — aks holda GC vazifani yeydi.
+        t = asyncio.create_task(_minnatdorlikka_reaksiya(message))
+        _REAKSIYA_VAZIFALARI.add(t)
+        t.add_done_callback(_REAKSIYA_VAZIFALARI.discard)
+
     await _queue_for_ai(chat_id, message, _iqtibosli(message, await _biznes_iqtibos(message)),
                         state)
+
+
+# Rahmat / maqtovga ❤ reaksiya (egasi, 2026-12-24: «bot tirik sezilsin»).
+# Faqat shu: har xabarga reaksiya — shovqin. Qisqa va savolsiz xabar —
+# «rahmat, lekin javob noto'g'ri» kabi uzun gapga yurak qo'yilmasin.
+_MINNATDOR_RE = re.compile(
+    r"(?i)\b(ra[hx]mat|rahmet|tashakkur|ташаккур|ра[ҳх]мат|спасибо|thanks?|thank you|"
+    r"zo[ʻ'‘’`]?r|qoyil|barakalla|ofarin|офарин|молодец|molodes)\b")
+_REAKSIYA_VAZIFALARI: set = set()
+
+
+async def _minnatdorlikka_reaksiya(message: Message) -> None:
+    """Bezak: hech qachon javob yo'lini to'xtatmaydi va xato ko'tarmaydi."""
+    try:
+        await message.react([ReactionTypeEmoji(emoji="❤")])
+    except Exception as e:
+        logger.debug(f"[Reaksiya] qo'yilmadi: {e}")
 
 
 def _iqtibosli(message: Message, matn: str) -> str:

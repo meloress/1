@@ -1440,6 +1440,27 @@ anything a user would see as an error — the voice note just never arrives.
   The free tier is a **per-model** quota (on `gemini-2.5-flash-preview-tts`: 3 requests/min,
   10/day), so ten side calls on the bot's model end Uzbek voice replies for every user until
   the next day. Use a different model for side work; its quota is separate.
+- **Madina gets words, not digits** (2026-12-24, `services/ovoz_matni.py`). Synthesised and
+  transcribed back, she read «3,5 mln» as «uch, besh ming», dropped «%», «-» and «°C», turned
+  «1-oyda» into «bir oyda», and slurred words with an ASCII apostrophe («ko'p» → «qop»; U+02BB
+  is clean). `madina_uchun()` rewrites numbers, units, dates and apostrophes: letter match
+  94.3 → 99.6 on 5 texts. Rates 0 / -5 / -10 % were compared; -10 % stayed best. ⛔️ Only on
+  the edge-tts path: Gemini gets the raw text. `test_ovoz_matni.py` 6.
+- **Madina, second pass** (same day, 29 phrase types + spelling variants, each transcribed
+  back). Raw «USB» came out «usflash», «VPN» / «CV» / «BMT» unrecognisable, «AI» as «ayol»,
+  «IT» as «it», «XXI asr» as «fasl», «1/2» as «bir ikki», «+» vanished, and «+998 90 123…»
+  was read as the thousand «90 123». Now: phone numbers in groups, Roman numerals before
+  «asr / bob / jahon…» as ordinals, small fractions («ikkidan bir»), «B2» / «4K» / «5G» with
+  letter names, `_TALAFFUZ` for English-read acronyms, and vowel-less capitals spelled in
+  Uzbek letter names («be-em-te»). ⚠️ The spelling itself is measured: «ay ti» is clean while
+  «ay-ti» comes out «aytish»; nothing clean was found for «MDH» and «GPT». Do not add a
+  `_TALAFFUZ` entry without synthesising it. English UI words («Save», «Dark mode») are
+  still garbled; there is no general fix.
+- **Currency and arrows are for every voice.** `clean_text_for_speech()` used to delete every
+  `$`, so «$100» was spoken as a bare «yuz» by Gemini too. It now strips only formula
+  dollars (the same `_RICH_MATH_*` regexes the screen uses) and `valyuta_soz()` turns the
+  price into «100 dollar» for both Uzbek voices. «→» becomes a comma (a pause) instead of
+  vanishing with the emoji. `test_ovoz_matni.py` 6, 7.
 - **🔊 under a reply** (2026-12-24, `messages.handle_tinglash`). An icon-only rich button in
   the same row as 📋: private chat, reply not already spoken, ≥ 200 characters without code. A
   press sends a voice message as a reply. The text is not stored: the callback's
@@ -1452,6 +1473,9 @@ anything a user would see as an error — the voice note just never arrives.
   - ⛔️ **Tried the same day and rejected by the owner, do not re-propose:** a `voice_note`
     block edited into the reply (a player that still needs its own tap), and a mini app that
     reads aloud by itself. A bot cannot start playback in a chat (nothing in Bot API up to 10.5).
+- The markdown path (voice replies) no longer reads code blocks or a table's header either.
+- Multilingual edge-tts voices were tried for Uzbek (5 texts): Brian 96.7, Ava 89.8, Emma
+  86.6, Andrew returned no audio. Less accurate than Madina with the rewritten text (99.6).
 - ⚠️ **edge-tts breaks when Microsoft rejects an old client.** `7.2.8` started returning
   `WSServerHandshakeError 403` for every voice (found 2026-10-15) and was bumped to `7.3.1`.
   If `TTS xatosi (ovoz=…)` lines appear for all languages at once, test the newest edge-tts

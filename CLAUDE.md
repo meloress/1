@@ -271,6 +271,10 @@ touching its code — the one-liner tells you *that* something breaks silently, 
   model writes the greeting with its own `_TABRIK_PROMPT` (no age, no sensitive memory
   facts), once a year, 09:00-22:00 Tashkent. Railway only: locally it would read every
   profile through the wrong bot and save "no birthday" for everyone.
+- **Reaction / layout** (2026-12-24) — a short thank-you or praise in a DM gets ❤
+  (`messages._MINNATDOR_RE`, a background task, never on every message). The prompt's
+  OUTPUT CONTRACT 3 lays a substantive answer out for a phone (one ==marked== line, emoji
+  mini-headings); `instructions` is ~100 characters under the `test_prompt_rules` 24 000 cap.
 - **Memory** — `_compress_old()` deletes raw rows only **after** the summary is saved; the
   summary model is a mini one; `/new` deletes the summary too.
 - **Topics** — `_thread_key()` uses aiogram's own `is_topic_message`; a raw `bot.send_*`

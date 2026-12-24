@@ -46,10 +46,19 @@ Some are structural guards rather than feature tests, and they earn their keep o
   check 11 stops it after the 21st and resets on return.
 - `test_alifbo.py` — a Latin question never gets a mixed-script answer (`messages._alifbo`):
   the live `rahmat` reply is converted. The sharpest checks are 3 and 4: «kirillda yoz» and a
-  Russian quote without ўғқҳ stay Cyrillic.
+  Russian quote without ўғқҳ stay Cyrillic. Check 13 (2026-12-24): a word that slips into
+  Cyrillic halfway («kamayса») is converted even without ўғқҳ, but not for a Cyrillic question.
+- `test_ovoz_matni.py` — Uzbek text for edge-tts (numbers, units, dates, apostrophes as
+  words). Sharpest checks: 2 and 4a (the exact phrases Madina misread live; 4a has the phone
+  number that was read as a thousand), 6 (Gemini still gets the raw text, except a price:
+  «$100» reaches both voices as «100 dollar», a formula's `$` reaches neither) and 7 (`[ ]`,
+  bullets and a table's `|---|` row are never read by any voice; «→» becomes a comma).
 - `test_tinglash.py` — the 🔊 icon under a reply. Sharpest checks: 3 (a received rich message:
   code, sources, footer, spoiler are not read), 5 (a double tap synthesises once, the voice
   goes to the same topic) and 7 (the button never reaches Gemini's quota or OpenAI).
+- `test_reaksiya.py` — the ❤ reaction to a short thank-you or praise. Sharpest checks: 2
+  («zo'rlik», «rahmatullayev», «zorro» get none) and 4 (private chat only, ≤ 60 characters,
+  no «?»; the task reference is kept so the GC cannot drop it).
 - `test_retry.py` — the «↻ Qayta so'rash» button: one `query.answer` per callback (a
   second one is rejected and the cooldown alert disappears), the retry charges points
   (the original request was refunded on failure, so a free retry would be a free channel),

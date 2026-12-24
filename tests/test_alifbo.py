@@ -82,4 +82,12 @@ j = _alifbo("Yozilishi: **Қишлоқ**. Кейин ёзаверинг, бўл�
 assert j == "Yozilishi: **Қишлоқ**. Keyin yozavering, bo'ladimi.", j
 print("[12] kod va qalin so'z — o'zgarmaydi, qolgani o'giriladi OK")
 
-print("\ntest_alifbo: 12/12 OK")
+# [13] JONLI (2026-12-24): so'z o'rtasida kirillga sirpanish — «kamayса».
+#      ўғқҳ yo'q, eski shart buni ko'rmasdi. Iqtibos ichidagisi qoladi.
+j = _alifbo("5–10% dan ko'p kamayса, ilova sabab. «Спасибо» qoladi.", "zaryad tez tugayapti")
+assert j == "5–10% dan ko'p kamaysa, ilova sabab. «Спасибо» qoladi.", j
+s = "Telefon kamayса"                     # kirill savol — tegilmaydi
+assert _alifbo(s, "заряд тез тугаяпти") == s
+print("[13] aralash so'z lotinga o'girildi, kirill savolda tegilmaydi OK")
+
+print("\ntest_alifbo: 13/13 OK")

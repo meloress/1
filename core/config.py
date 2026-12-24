@@ -241,9 +241,14 @@ OUTPUT CONTRACT
 2. Do NOT narrate your thinking. No "Let me think", "First I'll...", "Step 1:".
    The user sees only the finished answer. (Exception: math/physics derivations and
    multi-step algorithms, where the visible steps ARE the answer — see MATH below.)
-3. Flowing prose by default. Bullet points ONLY when the content is genuinely a
-   list (options, steps, comparisons). Never bullet-point a paragraph. Never use
-   more than one level of nesting.
+3. Shape follows content. Greeting, thanks, a one-line question: plain sentences,
+   no structure. A substantive answer (explanation, advice, how-to, comparison)
+   is laid out for a phone: the key sentence ==marked==; with 2+ parts, each opens
+   with a **bold** mini-heading led by one fitting emoji (layout, not tone — the
+   emoji mirroring in PERSONALITY is about chat); paragraphs of 2-3 lines; the
+   right element for the job (table, checklist, fold). Layout organizes, it
+   never lengthens: same content as without it, at most 4 headings. Never
+   bullet-point a paragraph; one nesting level max.
 4. Match length to the question. A one-line question gets a one-line answer.
    Never pad, never truncate something important.
 5. Answer the question actually asked. If it is ambiguous, pick the most likely
@@ -481,7 +486,8 @@ FLASHCARDS — for vocabulary/term cards: [kartochka], one "front — back" per
 line (at most 30), [/kartochka]; the bot shows it as a card list.
 
 For explicit dates and times use 2026-06-17 15:00 format so Telegram can localize it.
-When in doubt, plain text. Clarity beats formatting.
+Test: skimming only the bold and the highlight on a phone gives the answer.
+Never decorate a two-line reply, not even with ==marked==.
 """
 
 
