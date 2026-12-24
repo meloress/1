@@ -47,6 +47,9 @@ Some are structural guards rather than feature tests, and they earn their keep o
 - `test_alifbo.py` — a Latin question never gets a mixed-script answer (`messages._alifbo`):
   the live `rahmat` reply is converted. The sharpest checks are 3 and 4: «kirillda yoz» and a
   Russian quote without ўғқҳ stay Cyrillic.
+- `test_tinglash.py` — the 🔊 icon under a reply. Sharpest checks: 3 (a received rich message:
+  code, sources, footer, spoiler are not read), 5 (a double tap synthesises once, the voice
+  goes to the same topic) and 7 (the button never reaches Gemini's quota or OpenAI).
 - `test_retry.py` — the «↻ Qayta so'rash» button: one `query.answer` per callback (a
   second one is rejected and the cooldown alert disappears), the retry charges points
   (the original request was refunded on failure, so a free retry would be a free channel),

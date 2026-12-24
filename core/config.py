@@ -933,13 +933,15 @@ ACTIVITY_TYPES: Dict[str, tuple] = {
     "biznes_uzatish":         ("🙋", "Egasiga uzatildi", 0),
     # /start — AI chaqiruvi emas. Ro'yxatda bo'lishi kerak: usiz panel uni
     # har ochilishda «Boshqa» ga tashlab, logga ogohlantirish yozardi.
+    # Javob tagidagi 🔊. AI chaqiruvi emas (bepul edge-tts), ball ketmaydi.
+    "tinglash":               ("🔊", "Javobni tingladi", 0),
     "start":                  ("👋", "Botni ochdi (/start)", 0),
 }
 
 # Buyruqlar — so'rov emas. Kunlik hisobotning «eng ko'p ishlatilgan
 # amallar» beshligiga tushmaydi (u yerda bir o'rinni bekorga egallardi);
 # panel jami va ustunlarida esa bor — yig'indi jamiga teng qolishi shart.
-ACTIVITY_BUYRUQLAR = frozenset({"start"})
+ACTIVITY_BUYRUQLAR = frozenset({"start", "tinglash"})
 
 # `core/olchov.py` oqimlari — panel «Tizim» kartasidagi javob tezligi.
 # Ro'yxatda yo'q oqim xom nomi bilan chiqadi (yo'qolmaydi).

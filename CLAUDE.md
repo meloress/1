@@ -315,6 +315,9 @@ touching its code — the one-liner tells you *that* something breaks silently, 
   wins the race; "source down" (`PlacesUnavailable`) is not "nothing nearby".
 - **What the model may claim** — the manifest is built from the real schemas and stays out
   of `instructions`; `open_capabilities` reads `capabilities.SECTIONS`, the same dict as `/help`.
+- **🔊 under a reply** — `handle_tinglash()` reads the text from the pressed message's own
+  `rich_message.blocks` (nothing stored) and skips by block type; ⛔️ edge-tts only. The player
+  inside the reply and the mini app window were tried and rejected.
 - **Voice** — the status indicator cleans up in `finally`; ⛔️ never call the bot's Gemini
   TTS model for anything else (per-model quota); `clean_text_for_speech()` is the single gate.
 - **Inline button styles** — only `primary` / `success` / `danger`; anything else rejects

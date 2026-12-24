@@ -1440,6 +1440,18 @@ anything a user would see as an error — the voice note just never arrives.
   The free tier is a **per-model** quota (on `gemini-2.5-flash-preview-tts`: 3 requests/min,
   10/day), so ten side calls on the bot's model end Uzbek voice replies for every user until
   the next day. Use a different model for side work; its quota is separate.
+- **🔊 under a reply** (2026-12-24, `messages.handle_tinglash`). An icon-only rich button in
+  the same row as 📋: private chat, reply not already spoken, ≥ 200 characters without code. A
+  press sends a voice message as a reply. The text is not stored: the callback's
+  `message.rich_message.blocks` carries it, so the button survives a deploy, and
+  `ovoz_matni.rich_ovozga()` skips by block **type** — code, photos, maps, buttons, footers,
+  block formulas, collapsed parts (sources, «batafsil»), tables over 5 rows. ⛔️ edge-tts only,
+  never Gemini (quota) or OpenAI (money), hence free and without points. Pieces of 500
+  characters are synthesised in parallel and their mp3 bytes joined: 3.4 min of audio in 7.4 s
+  instead of 22.6. A second press resends the `file_id`. `test_tinglash.py`.
+  - ⛔️ **Tried the same day and rejected by the owner, do not re-propose:** a `voice_note`
+    block edited into the reply (a player that still needs its own tap), and a mini app that
+    reads aloud by itself. A bot cannot start playback in a chat (nothing in Bot API up to 10.5).
 - ⚠️ **edge-tts breaks when Microsoft rejects an old client.** `7.2.8` started returning
   `WSServerHandshakeError 403` for every voice (found 2026-10-15) and was bumped to `7.3.1`.
   If `TTS xatosi (ovoz=…)` lines appear for all languages at once, test the newest edge-tts

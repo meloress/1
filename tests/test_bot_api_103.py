@@ -93,7 +93,7 @@ check("6b", "nusxa olingan matn qator ajratuvchini saqlaydi",
 # 7-9. "NUSXA OLISH" TUGMASI
 # ─────────────────────────────────────────────────────────────
 one_block = "Mana kod:\n```python\nprint(1)\n```\nTayyor."
-_one = msg._copy_button_html(one_block)
+_one = msg._javob_tugmalari(one_block, False)
 check(7, "bitta qisqa kod bloki → tugma", "copy_text" in _one)
 
 # Tugma YOZUVSIZ, faqat ikonka. Bo'sh yorliq esa mumkin emas — Telegram
@@ -103,10 +103,10 @@ check("7a", "nusxa tugmasi faqat ikonka (yozuvsiz, lekin bo'sh emas)",
       _yorliq == "📋")
 
 two_blocks = one_block + "\n```js\nlet a=1\n```\n"
-check(8, "ikkita blok → tugma YO'Q", msg._copy_button_html(two_blocks) == "")
+check(8, "ikkita blok → tugma YO'Q", msg._copy_button(two_blocks) == "")
 
 long_block = "```\n" + ("x" * (msg._COPY_TEXT_LIMIT + 10)) + "\n```"
-check(9, "juda uzun blok → tugma YO'Q", msg._copy_button_html(long_block) == "")
+check(9, "juda uzun blok → tugma YO'Q", msg._copy_button(long_block) == "")
 
 
 # ─────────────────────────────────────────────────────────────

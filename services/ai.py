@@ -31,6 +31,7 @@ from services import avto_tatil
 from services.file_task_quota import FileTaskQuota, DailyQuota
 from services.sandbox import run_in_sandbox
 from services.vidjet import bloklar_matnga
+from services.ovoz_matni import bolaklarga, madina_uchun, valyuta_soz
 from services import namoz, obhavo, valyuta
 
 try:
@@ -6592,7 +6593,7 @@ _SPEECH_FOOTNOTE_RE = re.compile(r"\[\^[^\]\n]{1,20}\]:?")
 _SPEECH_URL_RE = re.compile(r"(?:https?://|www\.)\S+")
 
 
-def clean_text_for_speech(text: str) -> str:
+def clean_text_for_speech(text: str, max_belgi: int | None = None) -> str:
     """Ovozga berishdan oldin matnni tozalaydi.
 
     Belgilar (markdown yulduzchalari, emoji, HTML teglar) ovozda
@@ -6635,7 +6636,8 @@ def clean_text_for_speech(text: str) -> str:
     text = _SPEECH_URL_RE.sub("", text)
     text = _EMOJI_RE.sub("", text)
     text = _MD_MARKERS_RE.sub("", text)
-    return _ovozga_qisqart(re.sub(r"[ \t]{2,}", " ", text).strip())
+    return _ovozga_qisqart(re.sub(r"[ \t]{2,}", " ", text).strip(),
+                           max_belgi or OVOZ_MAX_BELGI)
 
 
 # Ovozli javob ~1 daqiqa. ⚠️ Jonli (2026-11-19..23, 29 ta ovoz): sintez
@@ -6651,15 +6653,15 @@ _OVOZ_DAVOMI = {"uz": "Qolgani — matnli javobda.",
 _GAP_OXIRI_RE = re.compile(r"[.!?…](?=\s)|\n")
 
 
-def _ovozga_qisqart(text: str) -> str:
-    """`OVOZ_MAX_BELGI` dan uzun matn — oxirgi to'liq gapgacha + «qolgani matnda».
+def _ovozga_qisqart(text: str, chegara: int) -> str:
+    """`chegara` dan uzun matn — oxirgi to'liq gapgacha + «qolgani matnda».
     Gap chegarasi yarmidan oldin bo'lsa — oxirgi bo'sh joygacha (so'z bo'linmasin)."""
-    if len(text) <= OVOZ_MAX_BELGI:
+    if len(text) <= chegara:
         return text
-    oyna = text[:OVOZ_MAX_BELGI]
+    oyna = text[:chegara]
     chegaralar = [m.end() for m in _GAP_OXIRI_RE.finditer(oyna)]
-    kes = chegaralar[-1] if chegaralar and chegaralar[-1] >= OVOZ_MAX_BELGI // 2 else (
-        oyna.rfind(" ") if oyna.rfind(" ") > 0 else OVOZ_MAX_BELGI)
+    kes = chegaralar[-1] if chegaralar and chegaralar[-1] >= chegara // 2 else (
+        oyna.rfind(" ") if oyna.rfind(" ") > 0 else chegara)
     qism = oyna[:kes].rstrip()
     if qism[-1:] not in ".!?…":
         qism += "."
@@ -6814,6 +6816,47 @@ async def text_to_speech(text: str, filename: str) -> str:
             logger.warning(f"TTS xatosi (ovoz={attempt_voice}): {e}")
 
     logger.error("TTS: hech qanday ovoz bilan audio olinmadi")
+    return None
+
+
+# 🔊 tugmasi: odam o'zi so'radi, shuning uchun ovozli javobdan uzunroq.
+TINGLASH_MAX_BELGI = 2500
+
+
+async def tinglash_ovozi(text: str) -> Optional[bytes]:
+    """Javob tagidagi 🔊 → mp3. HAMMAGA bepul edge-tts, uch tilda ham.
+
+    ⛔️ Gemini ATAYLAB YO'Q: uning kvotasi modelga bog'liq va kichik — tugma
+    uni bir necha bosishda tugatib, ovozli savollarga javob ham zaxira
+    ovozga tushib qolardi. OpenAI ham yo'q: bosish pul yemasin.
+
+    Bo'laklar PARALLEL (o'lchangan 2026-12-24, 3,4 daqiqalik ovoz: yaxlit
+    22,6 s, 500 belgidan 7,4 s). edge-tts bo'laklari bir xil formatdagi mp3 —
+    baytlari shunchaki ulanadi.
+    """
+    lang = detect_speech_lang(text)
+    # Valyuta tozalashdan OLDIN: clean_text_for_speech `$` ni o'chiradi.
+    t = clean_text_for_speech(valyuta_soz(text) if lang == "uz" else text, TINGLASH_MAX_BELGI)
+    if not re.search(r"\w", t):
+        return None
+    if lang == "uz":
+        t = madina_uchun(t)
+
+    async def _oqi(bolak: str, voice: str, rate: str) -> bytes:
+        b = b""
+        async for c in edge_tts.Communicate(bolak, voice, rate=rate).stream():
+            if c["type"] == "audio":
+                b += c["data"]
+        return b
+
+    for voice, rate in (_TTS_VOICES[lang], (_TTS_FALLBACK_VOICE, "+0%")):
+        try:
+            qismlar = await asyncio.wait_for(asyncio.gather(
+                *(_oqi(b, voice, rate) for b in bolaklarga(t))), REQUEST_TIMEOUT)
+            logger.info(f"[Tinglash] til={lang} ovoz={voice} belgi={len(t)}")
+            return b"".join(qismlar)
+        except Exception as e:
+            logger.warning(f"[Tinglash] xato (ovoz={voice}): {type(e).__name__}")
     return None
 
 

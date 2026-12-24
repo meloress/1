@@ -314,6 +314,8 @@ async def main():
                                lambda q: q.data and q.data.startswith("cap:"))
     dp.callback_query.register(biznes_module.handle_biznes_callback,
                                lambda q: q.data and q.data.startswith("bz:"))
+    dp.callback_query.register(messages_module.handle_tinglash,
+                               lambda q: q.data == messages_module.TINGLASH_CB)
     dp.callback_query.register(messages_module.handle_yangi_suhbat_callback,
                                lambda q: q.data == messages_module.YANGI_SUHBAT_CB)
     # Ulashish uchun inline rejim (@BotFather /setinline). Yoqilmagan bo'lsa

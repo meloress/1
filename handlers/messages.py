@@ -13,11 +13,13 @@ from aiogram import Router
 from aiogram.types import (
     Message, CallbackQuery, FSInputFile, BufferedInputFile, InputSticker,
     InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardRemove,
+    ReplyParameters,
 )
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.exceptions import TelegramRetryAfter, TelegramBadRequest
 from aiogram.dispatcher.event.bases import SkipHandler
+from aiogram.utils.chat_action import ChatActionSender
 
 from core.config import (
     BOT_TOKEN, CONTEXT_WINDOW, CONTEXT_WINDOW_PRO,
@@ -46,13 +48,14 @@ from core.memory import (get_text_merge_lock, text_merge_buffers,
                          remember_location, forget_location)
 from services.ai import (
     safe_update_history, get_gpt_reply,
-    speech_to_text_smart, text_to_speech_smart,
+    speech_to_text_smart, text_to_speech_smart, tinglash_ovozi, clean_text_for_speech,
     extract_text_from_document, _to_jpeg,
     clear_chat_history, safe_get_chat_history,
     build_rich_markdown, embed_images, strip_image_tokens, strip_rich_tokens,
     strip_custom_emoji, code_fences_to_html, strip_internal_names, TADQIQOT,
 )
 from services import vidjet
+from services.ovoz_matni import rich_ovozga
 
 from db.history import take_long_warning, oxirgi_xabar_vaqti
 
@@ -1384,7 +1387,87 @@ _CODE_FENCE_RE = re.compile(r"```([a-zA-Z0-9_+#.-]*)[ \t]*\n(.*?)\n[ \t]*```", r
 _COPY_TEXT_LIMIT = 256
 
 
-def _copy_button_html(text: str) -> str:
+TINGLASH_CB = "tinglash"
+# Bundan qisqasini ko'z bir qarashda o'qiydi — ikonka faqat shovqin bo'lardi.
+TINGLASH_MIN_BELGI = 200
+
+
+def _tinglasa_boladimi(message: Message, text: str, content_type: str) -> bool:
+    """Shaxsiy chat, ovozsiz ketgan va o'qishga arzigulik matnli javob.
+    Kod hisobga olinmaydi: faqat koddan iborat uzun javobga tugma chiqmaydi."""
+    return (message.chat.type == "private" and content_type != "voice"
+            and len(clean_text_for_speech(_CODE_FENCE_RE.sub("", text))) >= TINGLASH_MIN_BELGI)
+
+
+def _javob_tugmalari(text: str, tinglash: bool) -> str:
+    """Javob oxiridagi ikonkalar qatori: 🔊 va (kod bo'lsa) 📋."""
+    ovoz = pro_module.rich_button("🔊", data=TINGLASH_CB) if tinglash else ""
+    return pro_module.rich_button_row([ovoz, _copy_button(text)], align="right")
+
+
+# Kimga hozir ovoz tayyorlanyapti (ikki marta bosish) va tayyor ovozlar: qayta
+# bosilsa sintezsiz, darhol. ponytail: RAM — deploydan keyin birinchi bosish
+# yana sintez qiladi, xolos.
+_TINGLASH_BAND: set = set()
+_TINGLASH_TAYYOR: dict = {}
+
+
+async def handle_tinglash(query: CallbackQuery) -> None:
+    """🔊 — javobni ovozda, o'sha xabarga reply qilib yuboradi. Ball ketmaydi."""
+    msg = query.message
+    # Juda eski xabar «InaccessibleMessage» bo'lib keladi — unda matn yo'q.
+    rich = getattr(msg, "rich_message", None)
+    if rich is None:
+        await query.answer("Bu xabar eskirib qolgan — savolni qayta yuboring.", show_alert=True)
+        return
+    chat_id = msg.chat.id
+    if chat_id in _TINGLASH_BAND:
+        await query.answer("⏳ Ovoz tayyorlanyapti…")
+        return
+    _TINGLASH_BAND.add(chat_id)
+    kalit = (chat_id, msg.message_id)
+    thread_id = _thread_key(msg)
+    joy = {"reply_parameters": ReplyParameters(message_id=msg.message_id,
+                                               allow_sending_without_reply=True),
+           **mavzu_kwargs(thread_id)}
+    try:
+        await query.answer("🔊 Ovoz tayyorlanyapti…")
+        track_user_activity(query.from_user.id, query.from_user.username, "tinglash",
+                            tg_ism=query.from_user.full_name)
+        ovoz = _TINGLASH_TAYYOR.get(kalit)
+        if ovoz is None:
+            async with ChatActionSender.record_voice(chat_id=chat_id, bot=bot,
+                                                     message_thread_id=thread_id or None):
+                mp3 = await tinglash_ovozi(rich_ovozga(rich.blocks))
+            if not mp3:
+                raise RuntimeError("sintez chiqmadi")
+            ovoz = BufferedInputFile(mp3, "javob.mp3")
+        try:
+            yuborildi = await bot.send_voice(chat_id, ovoz, **joy)
+        except TelegramBadRequest as e:
+            # Premium odam ovozli xabarni taqiqlagan — oddiy audio esa o'tadi.
+            if "VOICE_MESSAGES_FORBIDDEN" not in str(e).upper() or isinstance(ovoz, str):
+                raise
+            await bot.send_audio(chat_id, ovoz, title="Ovozli javob",
+                                 performer="Vexon AI", **joy)
+            return
+        if yuborildi and yuborildi.voice:
+            if len(_TINGLASH_TAYYOR) >= 500:
+                _TINGLASH_TAYYOR.pop(next(iter(_TINGLASH_TAYYOR)))
+            _TINGLASH_TAYYOR[kalit] = yuborildi.voice.file_id
+    except Exception as e:
+        logger.warning(f"[Tinglash] yuborilmadi (chat={chat_id}): {e}")
+        _TINGLASH_TAYYOR.pop(kalit, None)
+        try:
+            await bot.send_message(chat_id, "🔇 Ovoz tayyorlanmadi — birozdan keyin yana bosing.",
+                                   **mavzu_kwargs(thread_id))
+        except Exception:
+            pass
+    finally:
+        _TINGLASH_BAND.discard(chat_id)
+
+
+def _copy_button(text: str) -> str:
     """Javobga mos "nusxalash" tugmasi (yoki bo'sh satr).
 
     ⚠️ Bir nechta kod bloki bo'lsa tugma QO'YILMAYDI: qaysi birini
@@ -1400,9 +1483,7 @@ def _copy_button_html(text: str) -> str:
     # qilishi 📋 dan tushunarli. Yozuv qatorning yarmini egallab, javobni
     # og'irlashtirardi. Butunlay bo'sh yorliq esa MUMKIN EMAS — Telegram
     # tugma matni bo'sh bo'lsa xabarni rad etadi.
-    return pro_module.rich_button_row([
-        pro_module.rich_button("📋", type="copy_text", text=snippet),
-    ], align="right")
+    return pro_module.rich_button("📋", type="copy_text", text=snippet)
 
 
 # Uzun kod chatda o'qib bo'lmaydi va _split_for_telegram() uni bo'lak
@@ -2025,8 +2106,8 @@ async def process_stream_draft(message: Message, stream_generator, content_type:
         # yopib, keyingisida qayta ochadi — ya'ni bo'lingan javobda tugma
         # kodning YARMINI nusxalab, foydalanuvchini chalg'itardi.
         # To'xtatilgan javobda ham tugma yo'q: u tugallanmagan.
-        buttons_html = ("" if (stopped or len(parts) != 1)
-                        else _copy_button_html(clean_text))
+        buttons_html = ("" if (stopped or len(parts) != 1) else _javob_tugmalari(
+            clean_text, _tinglasa_boladimi(message, clean_text, content_type)))
 
         # Har bir bo'lak uchun pog'onalar:
         #   1) rich xabar — rasm/tugma bilan

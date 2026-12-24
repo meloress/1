@@ -487,8 +487,9 @@ _BATAFSIL: dict = {
         # farqni eshitmaydi.
         "O'zbekcha ovoz hamma tarifda bir xil; rus va ingliz tilidagi javobda "
         "Pro'da tabiiyroq ovoz. Ovozli javob "
-        "FAQAT ovozli xabarga keladi — matn yozilsa ovozda javob bera "
-        "olmayman. Ovozli javob qisqa — taxminan 1 daqiqa; uzun javobning "
+        "ovozli xabarga o'zi keladi; matnli javobni eshitish uchun shaxsiy "
+        "chatda uzunroq javob tagidagi 🔊 bosiladi (bepul, ball ketmaydi; "
+        "kod, uzun jadval va manbalar o'qilmaydi). Ovozli javob qisqa — taxminan 1 daqiqa; uzun javobning "
         "qolgani matnda keladi. Guruhda ham ovozli xabarni tushunaman."
     ),
     "file": (
