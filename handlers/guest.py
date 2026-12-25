@@ -45,7 +45,7 @@ from services.ai import (
     text_to_speech_smart,
 )
 
-from services.savol_tili import holat_tilini_qoy
+from services.savol_tili import holat_tilini_qoy, standart_sorov
 
 router = Router()
 
@@ -794,18 +794,21 @@ else:
 
         clean_query = await _extract_guest_query(message)
         quoted = _quoted_context(message)
+        caller_user_id = message.from_user.id if message.from_user else None
+        # Standart so'rovdan OLDIN (u shu tilda yoziladi) va odamning O'Z
+        # matnidan: iqtibos — boshqa odamning gapi.
+        holat_tilini_qoy(caller_user_id, message.text or message.caption)
         if content_type == "text" and len(clean_query) < 2:
             # Reply qilib faqat "@bot" deb yozilgan — savol reply qilingan
             # xabarning O'ZIDA. Bunday holatda tanishtiruv matni bilan javob
             # berish savolni e'tiborsiz qoldirish bo'lardi.
             clean_query = (
-                "Yuqoridagi xabarga javob ber." if quoted
-                else "Salom! Menga qanday yordam bera olasiz, o'zingizni tanishtiring."
+                standart_sorov("reply") if quoted else standart_sorov("tanish")
             )
         elif content_type == "photo" and not clean_query:
-            clean_query = "Bu rasmda nimalar borligini to'liq tushuntirib ber."
+            clean_query = standart_sorov("photo")
         elif content_type == "document" and not clean_query:
-            clean_query = "Shu hujjatning qisqacha mazmunini yozib ber."
+            clean_query = standart_sorov("document")
 
         # Kontekst savolning OLDIGA qo'yiladi — model avval nima haqida
         # gap ketayotganini, keyin nima so'ralayotganini o'qiydi.
@@ -816,9 +819,6 @@ else:
         if content_type == "document" and media_msg.document and media_msg.document.file_name:
             file_name = media_msg.document.file_name
 
-        caller_user_id = message.from_user.id if message.from_user else None
-        # `clean_query` EMAS: unda o'zbekcha standart ko'rsatma va iqtibos bor.
-        holat_tilini_qoy(caller_user_id, message.text or message.caption)
         if caller_user_id is not None:
             # ⚠️ Bu yerda copy_chat_id ISHLATILMAYDI. Guest rejimda bot chat
             # A'ZOSI EMAS, shuning uchun copyMessage har safar

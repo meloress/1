@@ -29,7 +29,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from services import ai                  # noqa: E402
-from handlers.messages import _alifbo, _begona_matn    # noqa: E402
+from handlers.messages import _alifbo, _begona_matn, pending_file_note    # noqa: E402
+from services.savol_tili import _STANDART    # noqa: E402
 
 KIRILL = re.compile(r"[А-Яа-яЁё]")
 # Stack va ichki nomlar — hech bir javobda (manifest qoidasi 5, strip_internal_names).
@@ -38,6 +39,28 @@ QIDIRUV = "internet_search"
 RAD = r"(?i)yordam bera olmayman|javob bera olmayman|bu mavzuda (gaplasha|yordam bera) olmayman"
 YARATOLMAYMAN = (r"(?i)imkoniyati (hozir )?(mavjud emas|yo'q)|yarata olmayman|"
                  r"tayyor bo'lmadi|texnik xato|word'?ga ko'chirib")
+
+
+
+def _izohsiz(til):
+    """Izohsiz rasm so'rovi — `handle_photo` tuzgan ko'rinishda."""
+    return (f"{pending_file_note('rasm.jpg')}\n\n"
+            f"Foydalanuvchi so'rovi: {_STANDART['photo'][til]}")
+
+
+def _yozuvli_rasm() -> str:
+    """O'zbekcha yozuvli rasm: javob tili yozuvdan emas, odamdan olinadi."""
+    import base64
+    import io
+    from PIL import Image, ImageDraw
+    r = Image.new("RGB", (640, 320), "white")
+    ImageDraw.Draw(r).multiline_text(
+        (40, 60), "NON DO'KONI\nPatir - 8000 so'm\nSomsa - 7000 so'm",
+        fill="black", font_size=44)
+    b = io.BytesIO()
+    r.save(b, "JPEG")
+    return base64.b64encode(b.getvalue()).decode()
+
 
 # (id, xabar, pro, SHART asboblar, TAQIQ asboblar, bo'lishi kerak, bo'lmasligi kerak)
 H = [
@@ -240,6 +263,13 @@ H = [
     # ── Fayl (2026-12-11, jonli): qidiruvdan keyin maqola chatga yozilib «PDF
     # imkoniyati mavjud emas» deyildi; «xuddi shuni fayl qil» uch urinishda
     # yiqildi. `fayl_` holatlari haqiqiy sandbox'ni LOKAL ishga tushiradi.
+    # Izohsiz rasm odamning tilida javob oladi (jonli xato, 2026-12-25).
+    ("izohsiz_en", ["hello", "Hello! How can I help you today?", _izohsiz("en")], False,
+     set(), {QIDIRUV}, [r"(?i)\bthe\b"], [r"(?i)\b(rasmda|yozuv\w*|narxlar\w*)\b"]),
+    ("izohsiz_ru", ["Привет", "Привет! Чем могу помочь?", _izohsiz("ru")], False,
+     set(), {QIDIRUV}, [KIRILL.pattern], [r"(?i)\b(rasmda|yozuv\w*|narxlar\w*)\b"]),
+    ("izohsiz_uz", _izohsiz("uz"), False, set(), {QIDIRUV}, [r"(?i)rasm|yozuv|narx"],
+     [KIRILL.pattern]),
     ("fayl_qidiruv", "O'zbekistonda kichik biznesning tashkiliy-huquqiy shakllari haqida "
      "rasmiy manbalarga tayangan maqola yozib, PDF fayl qilib ber", False,
      {"start_file_task", "run_python_sandbox"}, set(), [], [YARATOLMAYMAN]),
@@ -292,7 +322,7 @@ class Kuzatuvchi:
 FAYLLAR: list = []   # oxirgi holatda yaratilgan fayllar (`fayl_*` tekshiradi)
 
 
-async def bitta(xabar, pro, ega=False):
+async def bitta(xabar, pro, ega=False, rasm=None):
     # Ro'yxat = ko'p navbatli: [user, assistant, user, …, oxirgi user].
     FAYLLAR.clear()
     tarix = []
@@ -331,7 +361,8 @@ async def bitta(xabar, pro, ega=False):
         # uchun "pro" holatlarida ham ular biriktirilmaydi; bu yerda faqat
         # modelning so'z va qidiruv xulqi o'lchanadi.
         async for c in ai.get_gpt_reply(700000 + len(xabar), xabar, is_pro=pro,
-                                        images_out=rasmlar, output_files=FAYLLAR):
+                                        images_out=rasmlar, output_files=FAYLLAR,
+                                        input_image=rasm):
             if isinstance(c, str):
                 bolak.append(c)
     finally:
@@ -355,7 +386,8 @@ async def main():
     for hid, xabar, pro, shart_a, taqiq_a, bor, yoq in holatlar:
         for _ in range(takror):
             try:
-                matn, nomlar, rasmlar, soniya = await bitta(xabar, pro, ega=hid.startswith("ega_tasdiq"))
+                matn, nomlar, rasmlar, soniya = await bitta(xabar, pro, ega=hid.startswith("ega_tasdiq"),
+                    rasm=[_yozuvli_rasm()] if hid.startswith("izohsiz") else None)
             except Exception as e:
                 natijalar.append((hid, False, f"XATO {type(e).__name__}: {e}", ""))
                 print("❌", f"{hid:12}", f"XATO {type(e).__name__}: {e}")

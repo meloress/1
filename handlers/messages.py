@@ -57,7 +57,7 @@ from services.ai import (
 )
 from services import stiker, vidjet
 from services.ovoz_matni import rich_ovozga
-from services.savol_tili import HOLAT_TILI, holat_tilini_qoy
+from services.savol_tili import HOLAT_TILI, holat_tilini_qoy, standart_sorov
 
 from db.history import take_long_warning, oxirgi_xabar_vaqti
 
@@ -3631,12 +3631,12 @@ async def handle_photo(message: Message, state: FSMContext):
         izoh = next((_uzatilgan(m, m.caption) for m in albom if m.caption), None)
         holat_tilini_qoy(user_id, next((_oz_matni(m) for m in albom if m.caption), None))
         if len(albom) > 1:
-            caption = izoh or "Bu rasmlarda nimalar borligini tushuntirib ber."
+            caption = izoh or standart_sorov("album")
             caption = f"[Albom: {len(albom)} ta rasm" + (
                 f", birinchi {ALBOM_MAX} tasi ko'rsatildi" if len(albom) > ALBOM_MAX
                 else "") + f"] {caption}"
         else:
-            caption = izoh or "Bu rasmda nimalar borligini to'liq tushuntirib ber."
+            caption = izoh or standart_sorov("photo")
 
         # Rasm matnli oqim bilan BIR XIL to'liq halqaga kiradi: qidiruv
         # («shu mahsulot narxi?»), internet rasmlari, fayl, tahrir, xotira.
@@ -3799,9 +3799,8 @@ async def handle_document(message: Message, state: FSMContext):
             caption = savol = await _wait_for_instruction(chat_id, thread_id)
         holat_tilini_qoy(user_id, savol)
         if not caption:
-            caption = ("Bu rasmda nimalar borligini to'liq tushuntirib ber."
-                       if rasm_b64 else
-                       "Shu hujjatning qisqacha mazmunini yozib ber.")
+            caption = (standart_sorov("photo") if rasm_b64
+                       else standart_sorov("document"))
 
         olchov.boshlash()       # ko'rsatma kutilgan vaqt — bot tezligi emas
         kalit = await _band(state, message,

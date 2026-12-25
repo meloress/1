@@ -336,7 +336,8 @@ Some are structural guards rather than feature tests, and they earn their keep o
   times, places and image editing all used to show «Internetdan qidirilmoqda». Check 8
   pins that a query containing «image» does not switch the status to image drawing. Checks
   11-13 (2026-12-25) cover the three languages: same keys and stage counts, detection of short
-  questions, and two people streaming at once without mixing languages.
+  questions, and two people streaming at once without mixing languages. Check 14: the
+  stand-in request for a file with no caption is in the person's language, never hard-coded.
 - `test_biznes.py` / `test_biznes_yordamchi.py` / `test_biznes_avtomat.py` /
   `test_biznes_hisobot.py` / `test_biznes_uslub.py` / `test_biznes_mavzu.py` /
   `test_biznes_tanlov.py` / `test_biznes_qaror.py` / `test_biznes_ishonch.py` /

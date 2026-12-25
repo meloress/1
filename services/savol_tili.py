@@ -65,6 +65,45 @@ _UZ_KIR_QOLIP = re.compile(
     r"мисан|ингиз|аман|асан|асиз)$")
 
 
+# Izohsiz kelgan fayl uchun modelga ketadigan so'rov. Model javob tilini AYNAN
+# shu gapdan oladi (config: «reply in the language of the CURRENT message»),
+# shuning uchun u odamning tilida: o'zbekcha gap «hello» degan odamga ham
+# o'zbekcha javob berdirardi (jonli xato, 2026-12-25).
+_STANDART = {
+    "photo": {
+        "uz": "Bu rasmda nimalar borligini to'liq tushuntirib ber.",
+        "ru": "Подробно объясни, что изображено на этом фото.",
+        "en": "Explain in detail what is in this picture.",
+    },
+    "album": {
+        "uz": "Bu rasmlarda nimalar borligini tushuntirib ber.",
+        "ru": "Объясни, что изображено на этих фото.",
+        "en": "Explain what is in these pictures.",
+    },
+    "document": {
+        "uz": "Shu hujjatning qisqacha mazmunini yozib ber.",
+        "ru": "Напиши краткое содержание этого документа.",
+        "en": "Write a short summary of this document.",
+    },
+    "reply": {
+        "uz": "Yuqoridagi xabarga javob ber.",
+        "ru": "Ответь на сообщение выше.",
+        "en": "Please answer the message above.",
+    },
+    "tanish": {
+        "uz": "Salom! Menga qanday yordam bera olasiz, o'zingizni tanishtiring.",
+        "ru": "Привет! Представься и расскажи, чем ты можешь мне помочь.",
+        "en": "Hi! Introduce yourself and tell me how you can help me.",
+    },
+}
+
+
+def standart_sorov(tur: str) -> str:
+    """Odam hech narsa yozmaganda uning o'rniga ketadigan so'rov.
+    ⚠️ `holat_tilini_qoy()` dan KEYIN chaqiriladi."""
+    return _STANDART[tur][HOLAT_TILI.get()]
+
+
 def _ballar(matn: str) -> str | None:
     ru = en = uz = 0
     lotin = 0

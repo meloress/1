@@ -1459,6 +1459,10 @@ Russian and English (`STATUS_TARJIMA`); all three must have the same keys and st
   status frame reads it, so no signature changed. A new generation path must call it, or its
   statuses are Uzbek. Pass the person's **own** text (`_oz_matni()`), never the prompt: the
   prompt carries Uzbek notes, and a forwarded post is not the person's language.
+- A file with no caption gets a stand-in request (`standart_sorov()`), and the model answers
+  in the language of **that** sentence. It was always Uzbek, so «hello» + a photo got an
+  English status and an Uzbek answer. It now follows the status language. Call it after
+  `holat_tilini_qoy()`; live check: `eval_chat.py izohsiz`.
 
 And `handle_voice` now says something when synthesis fails. There was no `else` on
 `if generated_audio …`: the bot promised a voice reply and went silent forever, with the

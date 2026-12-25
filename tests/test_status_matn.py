@@ -349,4 +349,29 @@ Uzatma.forward_origin = None
 assert m._oz_matni(Uzatma()) == Uzatma.text
 print("[13] status savol tilida, odamlar aralashmaydi, guest ham OK")
 
-print("\nstatus_matn: barcha tekshiruvlar o'tdi (13/13).")
+# ── 14) Izohsiz faylga model o'qiydigan so'rov ham odam tilida ───────
+# Jonli xato (2026-12-25): «hello» dan keyin izohsiz rasm — status inglizcha,
+# javob o'zbekcha: kod modelga o'zbekcha tayyor savol qo'shardi.
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pathlib import Path
+from _manba import kod
+
+for tur, tillar in st._STANDART.items():
+    assert set(tillar) == {"uz", "ru", "en"}, tur
+    for til, gap in tillar.items():
+        assert st.savol_tili(gap) == til, (tur, til, gap)
+        st.HOLAT_TILI.set(til)
+        assert st.standart_sorov(tur) == gap
+ildiz = Path(__file__).resolve().parent.parent
+for yol, eng_kam in (("handlers/messages.py", 4), ("handlers/guest.py", 4)):
+    s = kod(ildiz / yol)
+    assert "tushuntirib ber" not in s and "mazmunini yozib ber" not in s, \
+        f"{yol}: standart so'rov qo'lda o'zbekcha yozilgan"
+    assert s.count("standart_sorov(") >= eng_kam, yol
+# Til standart so'rovdan OLDIN belgilanadi, aks holda u doim o'zbekcha.
+s = kod(ildiz / "handlers/guest.py")
+assert s.index("holat_tilini_qoy(caller") < s.index("standart_sorov(")
+print("[14] izohsiz rasm/hujjat so'rovi odam tilida OK")
+
+print("\nstatus_matn: barcha tekshiruvlar o'tdi (14/14).")
