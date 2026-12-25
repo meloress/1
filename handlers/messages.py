@@ -57,6 +57,7 @@ from services.ai import (
 )
 from services import stiker, vidjet
 from services.ovoz_matni import rich_ovozga
+from services.savol_tili import HOLAT_TILI, holat_tilini_qoy
 
 from db.history import take_long_warning, oxirgi_xabar_vaqti
 
@@ -937,43 +938,88 @@ async def _send_output_files(chat_id: int, output_files: list,
 # esa bir va ikki qator orasida sakrab, xabar pirpirardi. O'zgaruvchan
 # narsa (so'rov, sayt, shahar) 1-qatorga EMAS, 2-qatorga — `holat_kadri()`.
 # Nuqtalarni animatsiya o'zi qo'shadi — matn oxirida "..." YOZILMAYDI.
+# 2026-12-25: matnlar qisqartirildi va uch tilda — odam qaysi tilda yozsa
+# (`services/savol_tili.py`). Uchala lug'atda kalitlar va bosqichlar soni
+# BIR XIL bo'lishi shart (test_status_matn.py 11).
 STATUS_TEXTS_BY_TYPE: dict[str, list[str]] = {
     # Javobning birinchi so'zi chiqishi bilan status yo'qoladi — shuning
     # uchun «Javobni yozyapman» bosqichi YO'Q: matnning o'zi buni ko'rsatadi.
-    "text": ["Savolingizni o'qiyapman", "O'ylayapman"],
-    "photo": ["Rasmga qarayapman", "Tafsilotlarni ko'ryapman", "O'ylayapman"],
-    "document": ["Hujjatni o'qiyapman", "Muhim joylarni topyapman", "O'ylayapman"],
-    "voice": ["Ovozingizni tinglayapman", "O'ylayapman"],
+    "text": ["O'ylayapman"],
+    "photo": ["Rasmni ko'ryapman", "O'ylayapman"],
+    "document": ["Faylni o'qiyapman", "O'ylayapman"],
+    "voice": ["Tinglayapman", "O'ylayapman"],
     # ⚠️ Bu ro'yxat javob YUBORILGANDAN KEYIN ishlaydi — boshqa hammasi
     # javobdan oldin. Foydalanuvchi matnni o'qib bo'lgan, endi ovoz
     # sintez qilinishini kutyapti (5-10 soniya). Ilgari bu vaqt
     # BUTUNLAY jim o'tardi va odam ovoz kelishini bilmasdi.
-    "tts": ["Ovozga aylantiryapman", "Ohangni sozlayapman", "Deyarli tayyor"],
+    "tts": ["Ovoz yozyapman"],
     # So'rov o'zi 2-qatorda («dollar kursi bugun»), keyin `manbalar` —
     # o'qilgan saytlar bilan (services/ai.py::_holat_tafsiloti).
     "search": ["Qidiryapman"],
-    "manbalar": ["Manbalarni o'qiyapman", "Manbalarni solishtiryapman"],
+    "manbalar": ["O'qiyapman", "Solishtiryapman"],
     # /research — botdagi ENG UZUN amal (2-5 daqiqa); bosqichi
     # `_BOSQICH_SONIYA` bo'yicha sekin yuradi. Haqiqiy bosqich va manbalar
     # soni alohida kartada (`_tadqiqot_ochiq`), 2-qatorda — joriy so'rov.
-    "research": ["Reja tuzyapman", "Manbalarni qidiryapman",
-                 "Manbalarni o'qiyapman", "Da'volarni solishtiryapman"],
-    "file_task": ["Vazifani tushunyapman", "Kod yozyapman", "Faylni tayyorlayapman"],
-    "image": ["G'oyani o'ylayapman", "Kompozitsiyani tanlayapman", "Chizyapman"],
-    "image_edit": ["Rasmni tahrirlayapman"],
-    "reminder": ["Vaqtni aniqlayapman", "Eslatmani qo'yyapman"],
-    # Uzoq muddatli xotira — foydalanuvchi o'zi so'ramagan ish haqida
-    # gapiradigan YAGONA status, shuning uchun ohang shaxsiy.
-    "memory": ["Sizni eslab qolayapman", "Xotiramga yozyapman"],
+    "research": ["Reja tuzyapman", "Qidiryapman", "O'qiyapman", "Solishtiryapman"],
+    "file_task": ["Kod yozyapman", "Fayl yasayapman"],
+    "image": ["Chizyapman"],
+    "image_edit": ["Rasmni tuzatyapman"],
+    "reminder": ["Eslatma qo'yyapman"],
+    "memory": ["Eslab qolyapman"],
     # ⚠️ Quyidagilar ilgari YO'Q edi va hammasi «Internetdan ma'lumot
     # qidirilmoqda» derdi (services/ai.py dagi bare `elif` — xotiradagi
     # xato bilan bir xil). Ob-havo internetdan emas, xizmatdan olinadi.
-    "ob_havo": ["Ob-havoni tekshiryapman"],
-    "valyuta": ["Bugungi kursni olyapman"],
-    "namoz": ["Namoz vaqtini olyapman"],
-    "joylar": ["Yaqin joylarni qidiryapman"],
+    "ob_havo": ["Ob-havoni ko'ryapman"],
+    "valyuta": ["Kursni ko'ryapman"],
+    "namoz": ["Namoz vaqtini ko'ryapman"],
+    "joylar": ["Yaqin joy qidiryapman"],
     "imkoniyat": ["Imkoniyatlarni ko'ryapman"],
-    "biznes": ["Mijozlarni tekshiryapman"],
+    "biznes": ["Mijozlarni ko'ryapman"],
+}
+STATUS_TARJIMA: dict[str, dict[str, list[str]]] = {
+    "uz": STATUS_TEXTS_BY_TYPE,
+    "ru": {
+        "text": ["Думаю"],
+        "photo": ["Смотрю фото", "Думаю"],
+        "document": ["Читаю файл", "Думаю"],
+        "voice": ["Слушаю", "Думаю"],
+        "tts": ["Озвучиваю"],
+        "search": ["Ищу"],
+        "manbalar": ["Читаю", "Сверяю"],
+        "research": ["Планирую", "Ищу", "Читаю", "Сверяю"],
+        "file_task": ["Пишу код", "Собираю файл"],
+        "image": ["Рисую"],
+        "image_edit": ["Правлю фото"],
+        "reminder": ["Ставлю напоминание"],
+        "memory": ["Запоминаю"],
+        "ob_havo": ["Смотрю погоду"],
+        "valyuta": ["Смотрю курс"],
+        "namoz": ["Смотрю время намаза"],
+        "joylar": ["Ищу рядом"],
+        "imkoniyat": ["Смотрю возможности"],
+        "biznes": ["Проверяю клиентов"],
+    },
+    "en": {
+        "text": ["Thinking"],
+        "photo": ["Viewing photo", "Thinking"],
+        "document": ["Reading file", "Thinking"],
+        "voice": ["Listening", "Thinking"],
+        "tts": ["Recording voice"],
+        "search": ["Searching"],
+        "manbalar": ["Reading", "Comparing"],
+        "research": ["Planning", "Searching", "Reading", "Comparing"],
+        "file_task": ["Writing code", "Building file"],
+        "image": ["Drawing"],
+        "image_edit": ["Editing photo"],
+        "reminder": ["Setting reminder"],
+        "memory": ["Saving to memory"],
+        "ob_havo": ["Checking weather"],
+        "valyuta": ["Checking rates"],
+        "namoz": ["Checking prayer times"],
+        "joylar": ["Searching nearby"],
+        "imkoniyat": ["Checking features"],
+        "biznes": ["Checking clients"],
+    },
 }
 STATUS_QATOR_MAX = 26          # 1-qator, nuqtalarsiz (test qo'riqlaydi)
 TAFSILOT_MAX = 24              # 2-qatordagi o'zgaruvchan qism
@@ -982,9 +1028,9 @@ VAQT_KORINADI = 5.0            # soniya sanog'i shundan keyin chiqadi
 # da u 10 soniyada oxirgi bosqichga yetib, uch daqiqa o'sha yerda turardi.
 _BOSQICH_SONIYA = {"research": 15.0}
 # Uzoq kutishda 2-qatorga bitta tinchlantiruvchi gap (bosqich vaqti bo'yicha).
-_UZOQ_KUTISH = {**{t: (20.0, "Savol chuqur, yana ozgina")
-                   for t in ("text", "photo", "document", "voice")},
-                "image": (30.0, "Biroz cho'zildi")}
+_UZOQ_KUTISH = {**{t: 20.0 for t in ("text", "photo", "document", "voice")},
+                "image": 30.0}
+_UZOQ_GAP = {"uz": "Yana ozgina", "ru": "Ещё чуть-чуть", "en": "Almost there"}
 _TAFSILOT_TOZA = re.compile(r"[*_`\[\]<>|\\]")
 
 # ID'lar core/config.py:CUSTOM_EMOJI da — yagona manba, chunki ular
@@ -1137,7 +1183,8 @@ FALLBACK_PING_INTERVAL = 1.0
 
 
 def _status_texts_for(active_type: str) -> list[str]:
-    return STATUS_TEXTS_BY_TYPE.get(active_type, STATUS_TEXTS_BY_TYPE["text"])
+    matnlar = STATUS_TARJIMA.get(HOLAT_TILI.get(), STATUS_TEXTS_BY_TYPE)
+    return matnlar.get(active_type, matnlar["text"])
 
 
 def _tafsilot(matn) -> str:
@@ -1176,8 +1223,8 @@ def holat_kadri(tur: str, elapsed: float, tafsilot: str = "",
     pastki = []
     if tafsilot := _tafsilot(tafsilot):
         pastki.append(tafsilot)
-    elif (uzoq := _UZOQ_KUTISH.get(tur)) and b >= uzoq[0]:
-        pastki.append(uzoq[1])
+    elif (uzoq := _UZOQ_KUTISH.get(tur)) and b >= uzoq:
+        pastki.append(_UZOQ_GAP.get(HOLAT_TILI.get(), _UZOQ_GAP["uz"]))
     # Birinchi soniyalarda «0s 1s 2s» faqat joy egallaydi — tez javobda
     # odam uni o'qishga ham ulgurmaydi.
     if elapsed >= VAQT_KORINADI:
@@ -1958,7 +2005,7 @@ async def process_stream_draft(message: Message, stream_generator, content_type:
                 # Uzun javobda esa animator uni ~1s ichida o'zi yasaydi.
                 return
             try:
-                fallback_message = await message.answer("⏳ Javob tayyorlanmoqda...")
+                fallback_message = await message.answer(f"⏳ {_status_texts_for('text')[0]}...")
             except Exception:
                 fallback_message = None
 
@@ -2220,7 +2267,7 @@ async def process_stream_draft(message: Message, stream_generator, content_type:
         except Exception as e:
             logger.warning(f"[Kod fayl] yuborilmadi (chat={message.chat.id}): {e}")
 
-    # "⏳ Javob tayyorlanmoqda..." xabari — bu faqat draft yiqilgandagi
+    # "⏳ O'ylayapman..." xabari — bu faqat draft yiqilgandagi
     # ZAXIRA ko'rsatkich. Yakuniy javob boshqa yo'l bilan yetkazilgan
     # bo'lsa (yoki umuman matn bo'lmasa — faqat fayl), u chatda yarim
     # matn va ✍️ belgisi bilan osilib qolardi. O'chirib tashlaymiz.
@@ -3047,6 +3094,14 @@ def _begona_matn(sarlavha: str, matn: str) -> str:
             f"{matn}\n[Tugadi. {_BEGONA_KORSATMA}]")
 
 
+def _oz_matni(message: Message) -> str | None:
+    """Odam O'ZI yozgan matn (status tili uchun). Uzatilgan xabar — begona
+    gap: ruscha maqola uzatgan o'zbekka status ruscha chiqmasin."""
+    if _kimdan_uzatilgan(message) is not None:
+        return None
+    return getattr(message, "text", None) or getattr(message, "caption", None)
+
+
 def _uzatilgan(message: Message, matn: str) -> str:
     kimdan = _kimdan_uzatilgan(message)
     return matn if kimdan is None else _begona_matn(f"Uzatilgan xabar, muallifi: {kimdan}", matn)
@@ -3208,6 +3263,7 @@ async def _process_merged_text(chat_id: int, buf: dict, state: FSMContext):
         return
 
     user_id = last_message.from_user.id
+    holat_tilini_qoy(user_id, _oz_matni(last_message))
     # Matn murakkabligiga qarab reasoning darajasi (va shunga mos narx) tanlanadi —
     # "salom" arzon (past effort), matematik/kod savoli qimmatroq (chuqurroq effort).
     text_effort = pick_reasoning_effort(merged_text)
@@ -3441,6 +3497,7 @@ async def handle_research(message: Message, state: FSMContext,
     # ponytail: tadqiqot sanog'i (DailyQuota) uzilishda qaytarilmaydi —
     # kuniga bir nechta, Pro; kerak bo'lsa narx o'rniga sanoq nomini yozish.
     kalit = await _band(state, message)
+    holat_tilini_qoy(user_id, topic)
 
     output_files: list = []
     images: list = []
@@ -3572,6 +3629,7 @@ async def handle_photo(message: Message, state: FSMContext):
         base64_image = [base64.b64encode(b).decode('utf-8') for b in baytlar]
         # Albom izohi odatda faqat BIRINCHI rasmda bo'ladi.
         izoh = next((_uzatilgan(m, m.caption) for m in albom if m.caption), None)
+        holat_tilini_qoy(user_id, next((_oz_matni(m) for m in albom if m.caption), None))
         if len(albom) > 1:
             caption = izoh or "Bu rasmlarda nimalar borligini tushuntirib ber."
             caption = f"[Albom: {len(albom)} ta rasm" + (
@@ -3736,8 +3794,10 @@ async def handle_document(message: Message, state: FSMContext):
                 rasm_b64 = base64.b64encode(jpeg).decode("utf-8")
 
         caption = _uzatilgan(message, message.caption) if message.caption else None
+        savol = _oz_matni(message)
         if not caption:
-            caption = await _wait_for_instruction(chat_id, thread_id)
+            caption = savol = await _wait_for_instruction(chat_id, thread_id)
+        holat_tilini_qoy(user_id, savol)
         if not caption:
             caption = ("Bu rasmda nimalar borligini to'liq tushuntirib ber."
                        if rasm_b64 else
@@ -3968,6 +4028,7 @@ async def handle_voice(message: Message, state: FSMContext):
             if kengaytma not in _AUDIO_KENGAYTMA:
                 kengaytma = ".mp3"
         voice_path = f"voice_{file_id}{kengaytma}"
+        holat_tilini_qoy(user_id)          # gap hali noma'lum — oldingi savol tili
         # Audio uzunroq: bepul STT yarim daqiqagacha ishlaydi, jimlik bo'lmasin.
         async with nullcontext() if message.voice else _status_indicator(message, "voice"):
             file = await bot.get_file(file_id)
@@ -4000,6 +4061,8 @@ async def handle_voice(message: Message, state: FSMContext):
             logger.warning(f"[Ovoz] matn aks-sadosi yuborilmadi: {e}")
         if begona:
             user_text = _audio_matni(message, user_text)
+        else:
+            holat_tilini_qoy(user_id, user_text)
 
         # CONCISE_INSTRUCTION bu yerga qo'shilmaydi —
         # get_openai_reply() ularni SYSTEM promptga o'zi qo'shadi (services/ai.py).

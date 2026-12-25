@@ -354,7 +354,7 @@ async def flood_tests():
     stop3 = asyncio.Event()
     await asyncio.wait_for(_run_guest_status_animator(
         rich_edit, lambda: tur["t"], stop3, interval=0.01, rich=True), timeout=2)
-    qidiruv = guest.STATUS_TEXTS_BY_TYPE["search"][0]
+    qidiruv = guest._status_texts_for("search")[0]
     assert "tg://emoji?id=" in kadrlar[0] and qidiruv.split()[0] in kadrlar[1], kadrlar
     print("[14j] qidiruv boshlanganda status «qidiruv» ga almashdi OK")
 

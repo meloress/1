@@ -210,7 +210,7 @@ async def _checks(LIMIT):
     print("[9] fayl vazifasida faqat yakuniy javob yuborildi OK")
 
     # ═══════════════════════════════════════════════════════════════
-    # 10) "⏳ Javob tayyorlanmoqda..." xabari OSILIB QOLMAYDI
+    # 10) "⏳ O'ylayapman..." xabari OSILIB QOLMAYDI
     #
     # Draft yiqilganda o'rniga oddiy kutish xabari yaratiladi va unga
     # yarim javob yoziladi ("...12 sl ✍️"). Yakuniy javob rich yo'l bilan
@@ -220,9 +220,9 @@ async def _checks(LIMIT):
     msg = FakeMessage()
     text, rich_calls = await run_stream(msg, [1.6, "D" * 200], rich_ok=True)
     # Status kadri «🔄 *O'ylayapman…*» (2026-11-19 dan bosqichli matn) yoki
-    # push_update'ning «⏳ Javob tayyorlanmoqda...» xabari.
+    # push_update'ning «⏳ O'ylayapman...» xabari.
     kutish = [t for _, t, _ in msg.sent
-              if t.startswith("🔄") or "tayyorlanmoqda" in t]
+              if t.startswith(("🔄", "⏳"))]
     assert kutish, "zaxira kutish xabari yaratilmagan — test sharti buzilgan"
     assert m.bot.deleted == [999], (
         f"yarim qolgan kutish xabari o'chirilmadi: {m.bot.deleted}")

@@ -1448,6 +1448,18 @@ and guest's own copies are gone. The rules:
   «Qidiryapman». Weather, currency, prayer times, places and image editing all did, until
   `test_status_matn.py` 6 started checking every `INTERNAL_TOOL_NAMES` entry.
 
+**Status language follows the question (2026-12-25).** Texts are short and exist in Uzbek,
+Russian and English (`STATUS_TARJIMA`); all three must have the same keys and stage counts.
+- `services/savol_tili.py` detects the language in code, with no model call. It is separate
+  from `ai.detect_speech_lang()`, which is tuned for long answers: that one read «hello» as
+  Uzbek and «Салом, яхшимисиз» as Russian.
+- It may answer `None` («ok», a photo without a caption, a voice not yet transcribed). Then
+  the person's previous language is used, else Uzbek. Other languages get Uzbek.
+- `holat_tilini_qoy(user_id, text)` sets a `ContextVar` before `process_stream_draft()`; every
+  status frame reads it, so no signature changed. A new generation path must call it, or its
+  statuses are Uzbek. Pass the person's **own** text (`_oz_matni()`), never the prompt: the
+  prompt carries Uzbek notes, and a forwarded post is not the person's language.
+
 And `handle_voice` now says something when synthesis fails. There was no `else` on
 `if generated_audio …`: the bot promised a voice reply and went silent forever, with the
 user still waiting. Silence is the worst failure mode — the text answer is already

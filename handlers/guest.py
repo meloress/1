@@ -22,7 +22,7 @@ from core.config import (
 from db.database import (has_started, check_and_consume_quota, refund_quota,
                          get_maintenance_notice_for)
 from handlers.messages import (
-    STATUS_TEXTS_BY_TYPE, status_emoji_id, holat_kadri, holat_signali,
+    _status_texts_for, status_emoji_id, holat_kadri, holat_signali,
     _thinking_html_for,
     track_user_activity,
     RICH_MEDIA_TIMEOUT, _send_rich_message, OUTCOME_REJECTED, OUTCOME_UNKNOWN,
@@ -44,6 +44,8 @@ from services.ai import (
     speech_to_text_smart,
     text_to_speech_smart,
 )
+
+from services.savol_tili import holat_tilini_qoy
 
 router = Router()
 
@@ -114,9 +116,9 @@ _eskirgan_sorovlar: set[str] = set()
 
 def _guest_status_text(content_type: str) -> str:
     """content-type'ga mos status matni — handlers/messages.py dagi
-    STATUS_TEXTS_BY_TYPE bilan bir xil ro'yxatdan (birinchi fraza),
+    `_status_texts_for()` bilan bir xil ro'yxatdan (birinchi fraza),
     shunda "o'ylayapman" holati oddiy va guest rejimda bir xil ko'rinadi."""
-    return STATUS_TEXTS_BY_TYPE.get(content_type, STATUS_TEXTS_BY_TYPE["text"])[0]
+    return _status_texts_for(content_type)[0]
 
 
 def _guest_status_frame(content_type: str, elapsed: float, tafsilot: str = "",
@@ -815,6 +817,8 @@ else:
             file_name = media_msg.document.file_name
 
         caller_user_id = message.from_user.id if message.from_user else None
+        # `clean_query` EMAS: unda o'zbekcha standart ko'rsatma va iqtibos bor.
+        holat_tilini_qoy(caller_user_id, message.text or message.caption)
         if caller_user_id is not None:
             # ⚠️ Bu yerda copy_chat_id ISHLATILMAYDI. Guest rejimda bot chat
             # A'ZOSI EMAS, shuning uchun copyMessage har safar

@@ -13,6 +13,7 @@ from core.memory import (
 from db import database
 from services.ai import get_gpt_reply, safe_update_history, _to_jpeg
 from handlers.helpers import make_retry_keyboard, mavzu_kwargs
+from services.savol_tili import holat_tilini_qoy
 
 from handlers.messages import (process_stream_draft, _check_quota, _is_pro, _refund_quota,
                                _vidjet_royxati, _get_pending_file, _sanoqni_qaytar,
@@ -110,6 +111,8 @@ async def handle_retry_callback(query: CallbackQuery):
     try: await query.message.edit_reply_markup(reply_markup=None)
     except Exception: pass
 
+    # Faqat odamning oldingi tili: `prompt` ichida o'zbekcha izohlar bor.
+    holat_tilini_qoy(user_id)
     success = False
     toxtatildi = False
     for attempt_idx in range(MAX_AUTO_RETRIES):

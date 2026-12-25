@@ -185,7 +185,8 @@ asyncio.run(_sinov_tez())
 
 # ── 5. Status matnlari bitta manbadan ────────────────────────────
 check(12, "`tts` status ro'yxati mavjud", "tts" in m.STATUS_TEXTS_BY_TYPE)
-check(13, "unda bir nechta bosqich bor", len(m.STATUS_TEXTS_BY_TYPE["tts"]) >= 3)
+check(13, "kadr qotib turmaydi (nuqtalar yuradi)",
+      m._thinking_html_for("tts", 0.1) != m._thinking_html_for("tts", 0.6))
 check(14, "`tts` uchun emoji belgilangan", "tts" in m.EMOJI_ID_BY_TYPE)
 
 # ⚠️ Ikkala yo'l ham BITTA funksiyadan o'qiydi. Ilgari status matni

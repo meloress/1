@@ -40,7 +40,7 @@ ust = lambda *a, **k: m.holat_kadri(*a, **k)[0].rstrip(".")
 assert ust("text", 0.1) == T["text"][0]
 assert ust("text", 300) == T["text"][-1], "uzoq kutishda boshiga qaytmasin"
 assert [ust("photo", i * m.STATUS_INTERVAL + 0.1) for i in range(5)] == \
-    T["photo"] + [T["photo"][-1]] * 2
+    T["photo"] + [T["photo"][-1]] * 3
 print("[2] bosqichlar aylanmaydi, oxirgisida to'xtaydi OK")
 
 # ── 3) Tur almashsa bosqich boshidan; /research sekin yuradi ─────────
@@ -54,7 +54,7 @@ print("[3] yangi tur boshidan, tadqiqot o'z sur'atida OK")
 past = lambda *a, **k: m.holat_kadri(*a, **k)[1]
 assert past("text", 2) == "", "birinchi soniyalarda 2-qator bo'sh"
 assert past("text", 7) == "7s"
-assert past("text", 25) == "Savol chuqur, yana ozgina · 25s"
+assert past("text", 25) == "Yana ozgina · 25s"
 assert past("search", 6, "«dollar kursi»") == "«dollar kursi» · 6s"
 assert past("search", 25, "«x»", bosqich=25) == "«x» · 25s", "tafsilot gapdan ustun"
 eng_uzun = past("text", 3599, "x" * 200)
@@ -71,7 +71,7 @@ assert "<br/>" not in m._thinking_html_for("text", 1), "bo'sh 2-qator — bo'sh 
 p = m._thinking_plain_for("search", 6, "«snake_case*»")
 assert p.count("*") == 2 and "_" not in p, p
 g = guest._guest_status_md("ob_havo", 6, "Samarqand")
-assert "**Ob-havoni tekshiryapman" in g and "_Samarqand · 6s_" in g, g
+assert "**Ob-havoni ko'ryapman" in g and "_Samarqand · 6s_" in g, g
 assert guest._guest_thinking_html("text", 1) == m._thinking_html_for("text", 1)
 print("[5] HTML / Markdown / guest bitta kadrdan, maxsus belgi buzmaydi OK")
 
@@ -190,16 +190,16 @@ async def oqim_sinovi():
     k = await oqim(["[STATUS]search", "[STATUS]search|«image editor»", 1.4, "Javob."])
     oxirgi = k[-1]
     assert "Qidiryapman" in oxirgi and "«image editor»" in oxirgi, k
-    assert not any("G'oyani" in x for x in k), "so'rovdagi «image» rasm statusini yoqdi"
+    assert not any("Chizyapman" in x for x in k), "so'rovdagi «image» rasm statusini yoqdi"
     k = await oqim(["[STATUS]search|«yangi tadqiqot»", 1.4, "Javob."], "research")
     assert "Reja tuzyapman" in k[-1] and "«yangi tadqiqot»" in k[-1], k
     k = await oqim(["[STATUS]ob_havo", "[STATUS]ob_havo|Samarqand", 1.4, "Javob."])
-    assert "Ob-havoni tekshiryapman" in k[-1] and "Samarqand" in k[-1], k
+    assert "Ob-havoni ko'ryapman" in k[-1] and "Samarqand" in k[-1], k
     # 2,6 s dan keyin «O'ylayapman» (2-bosqich); keyin qidiruv — u O'Z
-    # birinchi bosqichidan boshlanadi, «solishtiryapman» dan emas.
-    k = await oqim([2.7, "[STATUS]manbalar|kun.uz", 0.9, "Javob."])
+    # birinchi bosqichidan boshlanadi, «Solishtiryapman» dan emas.
+    k = await oqim([2.7, "[STATUS]manbalar|kun.uz", 0.9, "Javob."], "photo")
     assert any("O'ylayapman" in x for x in k), k
-    assert "Manbalarni o'qiyapman" in k[-1], k
+    assert "O'qiyapman" in k[-1], k
 
 asyncio.run(oqim_sinovi())
 print("[8] oqimda tur to'g'ri ajratildi, yangi tur boshidan, research o'z holatida OK")
@@ -271,7 +271,82 @@ async def guest_sinovi():
         tahrir, lambda: ("ob_havo", "Andijon"), stop, interval=0.01, rich=True), 2)
 
 asyncio.run(guest_sinovi())
-assert "Ob-havoni tekshiryapman" in kadrlar[0] and "Andijon" in kadrlar[0], kadrlar
+assert "Ob-havoni ko'ryapman" in kadrlar[0] and "Andijon" in kadrlar[0], kadrlar
 print("[10] signal bitta funksiyada o'qiladi, guest 2-qatorni ko'rsatadi OK")
 
-print("\nstatus_matn: barcha tekshiruvlar o'tdi (10/10).")
+# ── 11) Uch til: kalit va bosqichlar bir xil, telefonga sig'adi ──────
+from services import savol_tili as st
+
+assert set(m.STATUS_TARJIMA) == set(m._UZOQ_GAP) == {"uz", "ru", "en"}
+assert m.STATUS_TARJIMA["uz"] is T
+for til, lugat in m.STATUS_TARJIMA.items():
+    assert {k: len(v) for k, v in lugat.items()} == {k: len(v) for k, v in T.items()}, til
+    assert all(0 < len(s) <= m.STATUS_QATOR_MAX and not s.endswith(".")
+               for l in lugat.values() for s in l), til
+    assert til == "uz" or not any(s in T[k] for k, l in lugat.items() for s in l), \
+        f"{til}: tarjima qilinmagan matn"
+print("[11] uch tilda kalitlar, bosqichlar va uzunlik to'g'ri OK")
+
+# ── 12) Til aniqlash: qisqa gap ham, noaniq bo'lsa None ──────────────
+for kutilgan, gaplar in {
+    "en": ["How do I center a div?", "fix this code", "hello", "weather in Tashkent",
+           "Translate «Привет, как дела» to English", "top 10 movies for men"],
+    "ru": ["Привет", "Сколько стоит доллар", "объясни asyncio await create_task",
+           "Топ 10 фильмов", "Что значит слово «rahmat»?"],
+    "uz": ["Qalaysan", "salom", "Салом, яхшимисиз", "ўзбекча ёзинг", "dollar kursi",
+           "Python da list nima error beradi", "«Как дела» nima degani?",
+           "Wie geht es dir", "Қазақша сөйле",
+           # Ko'rsatma tili hal qiladi, tarjima qilinadigan uzun matn emas.
+           "Tarjima qilib ber:\n" + "Сегодня хорошая погода, мы пошли гулять. " * 5],
+    None: ["", None, "ok", "👍", "iPhone 17", "https://kun.uz/the/and"],
+}.items():
+    for g in gaplar:
+        assert st.savol_tili(g) == kutilgan, (kutilgan, st.savol_tili(g), g)
+print("[12] savol tili to'g'ri, noaniq matn None OK")
+
+
+# ── 13) Ekranda: rus savoliga ruscha, izohsiz rasm oldingi tilda ─────
+async def til_sinovi():
+    st._oxirgi.clear()
+
+    async def kadr(uid, matn, chunks, tur="text"):
+        st.holat_tilini_qoy(uid, matn)
+        return await oqim(chunks, tur)
+    # Ikki odam bir vaqtda: birining tili ikkinchisiga o'tmasin. (`oqim()`
+    # modul funksiyalarini almashtiradi — uni parallel yuritib bo'lmaydi.)
+    async def parallel(uid, matn):
+        st.holat_tilini_qoy(uid, matn)
+        await asyncio.sleep(0.01)
+        return await asyncio.create_task(asyncio.to_thread(ust, "text", 1))
+    assert await asyncio.gather(parallel(8, "Сколько стоит доллар"), parallel(9, "How much is it?"),
+                                parallel(10, "salom")) == ["Думаю", "Thinking", "O'ylayapman"]
+    ru = await asyncio.create_task(kadr(1, "Сколько стоит доллар", ["[STATUS]search|«доллар»", 0.9, "x"]))
+    assert "Ищу" in ru[-1] and "«доллар»" in ru[-1], ru
+    en = await asyncio.create_task(kadr(2, "How much is it?", ["[STATUS]valyuta", 0.9, "x"]))
+    assert "Checking rates" in en[-1], en
+    k = await asyncio.create_task(kadr(1, None, [0.7, "x"], "photo"))
+    assert "Смотрю фото" in k[0], k
+    k = await asyncio.create_task(kadr(3, None, [0.7, "x"], "photo"))
+    assert "Rasmni ko'ryapman" in k[0], "tili noma'lum odamga — o'zbekcha"
+    # O'zbekchaga qaytgan odam ruschada qolib ketmaydi.
+    await asyncio.create_task(kadr(1, "rahmat", ["x"]))
+    assert 1 not in st._oxirgi
+    st.HOLAT_TILI.set("ru")
+    assert past("text", 25) == "Ещё чуть-чуть · 25s"
+    assert guest._guest_status_text("text") == "Думаю"
+    assert "Думаю" in guest._guest_status_md("text", 1)
+
+asyncio.run(til_sinovi())
+
+
+class Uzatma:
+    text, caption = "Сегодня хорошая погода", None
+    class from_user: id = 5
+    class forward_origin: sender_user = None; chat = None; sender_user_name = "Канал"
+
+assert m._oz_matni(Uzatma()) is None, "uzatilgan matn odamning tili emas"
+Uzatma.forward_origin = None
+assert m._oz_matni(Uzatma()) == Uzatma.text
+print("[13] status savol tilida, odamlar aralashmaydi, guest ham OK")
+
+print("\nstatus_matn: barcha tekshiruvlar o'tdi (13/13).")
