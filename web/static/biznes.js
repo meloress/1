@@ -33,8 +33,8 @@ const SOM = 'so‘m';
 const birlik = (m) => (m.birlik === '$' ? '$' : SOM);
 const katta = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
 
-const S = { men: {}, namuna: false, tab: 'bugun', d: {}, vaqt: {}, joy: {}, narx: {}, nom: '', soat: null, karta: null, yopiq: false,
-  filtr: { soz: '', tur: '', kut: false, kop: 100 }, qoralama: new Map(), navbat: {} };
+const S = { men: {}, namuna: false, kirdi: false, tab: 'bugun', d: {}, xom: {}, vaqt: {}, joy: {}, narx: {}, nom: '', soat: null, karta: null, yopiq: false,
+  filtr: { soz: '', tur: '', kop: 100 }, qoralama: new Map(), navbat: {} };
 
 const ikon = (d) => h`<svg class="ikon" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const I = {
@@ -45,7 +45,7 @@ const I = {
   fayl: h`<path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/>`, plus: h`<path d="M12 5v14M5 12h14"/>`,
   tel: h`<path d="M6 3.500h3l1.500 4.500-2 1.500a12 12 0 0 0 6 6l1.500-2 4.500 1.500v3a2 2 0 0 1-2 2A16.500 16.500 0 0 1 4 5.500a2 2 0 0 1 2-2z"/>`,
   chat: h`<path d="M4 5h16v11H10l-5 4v-4H4z"/>`, yubor: h`<path d="M12 19V5M6 11l6-6 6 6"/>`,
-  oyna: h`<path d="M8 5v14l11-7z"/>`, toxta: h`<path d="M8 5v14M16 5v14"/>`,
+  oyna: h`<path d="M8 5v14l11-7z"/>`, bor: h`<path d="M5 12.500l4.500 4.500L19 7.500"/>`, toxta: h`<path d="M8 5v14M16 5v14"/>`,
 };
 
 /* ══ NAMUNA ════════════════════════════════════════════════════════ */
@@ -96,8 +96,8 @@ const NAMUNA = (() => {
   const suhbat = (id) => {
     const m = mijozlar.find((o) => o.chat_id === id) || mijozlar[0];
     const v = V.find((q) => q[2] === m.ism);
-    return [{ mijoz: true, matn: 'Assalomu alaykum!', kun: 'Bugun' }, { mijoz: false, matn: 'Va alaykum assalom! Qanday yordam beray?', kun: 'Bugun' },
-      { mijoz: true, matn: v[3], kun: 'Bugun' }, { mijoz: false, matn: v[4], kun: 'Bugun' }];
+    return [{ mijoz: true, matn: 'Assalomu alaykum!', kun: 'Bugun', soat: v[1] }, { mijoz: false, matn: 'Va alaykum assalom! Qanday yordam beray?', kun: 'Bugun', soat: v[1] },
+      { mijoz: true, matn: v[3], kun: 'Bugun', soat: v[1] }, { mijoz: false, matn: v[4], kun: 'Bugun', soat: v[1] }];
   };
   return (yol, tana) => {
     if (yol === 'bugun') {
@@ -107,14 +107,17 @@ const NAMUNA = (() => {
         soatlar: Array.from({ length: 24 }, (_, h) => ({ soni: soni[h] || 0, uzat: h === 11 || h === 14 })) };
     }
     if (yol === 'mijozlar') {
-      return { mijozlar, pufaklar: [{ nom: 'Qishki palto', soni: 64 }, { nom: 'Oq ko‘ylak', soni: 48 },
+      return { mijozlar: mijozlar.map((m) => ({ ...m, savol: (kutayotgan.find((k) => k.chat_id === m.chat_id) || {}).savol || '' })), pufaklar: [{ nom: 'Qishki palto', soni: 64 }, { nom: 'Oq ko‘ylak', soni: 48 },
         { nom: 'Jun sviter', soni: 31 }, { nom: 'Yetkazish', soni: 22 }] };
     }
     if (yol === 'biznesim') {
       if (tana) {
         for (const a of tana.amallar) {
           if ('yangi' in a) qatorlar.push({ i: Math.max(...qatorlar.map((q) => q.i)) + 1, tur: 'mahsulot', nom: a.yangi.nom, narx: a.yangi.narx, birlik: 'so\'m', izoh: a.yangi.izoh, matn: `${a.yangi.nom} — ${a.yangi.narx} so‘m` });
-          else if ('qosh' in a) qatorlar.push({ i: Math.max(...qatorlar.map((q) => q.i)) + 1, tur: 'boshqa', matn: a.qosh });
+          else if ('qosh' in a) {
+            const q = QOSHILADI.find((o) => a.qosh.startsWith(o[2])), i = Math.max(...qatorlar.map((o) => o.i)) + 1;
+            qatorlar.push(q ? { i, tur: 'malumot', kalit: q[0], nom: q[1], prefiks: q[2], qiymat: a.qosh.slice(q[2].length), matn: a.qosh } : { i, tur: 'boshqa', matn: a.qosh });
+          }
           else if (a.ochir) qatorlar = qatorlar.filter((q) => q.i !== a.i);
           else qatorlar = qatorlar.map((q) => (q.i !== a.i ? q : 'narx' in a ? { ...q, narx: a.narx } : { ...q, matn: a.matn, qiymat: q.prefiks ? a.matn.replace(q.prefiks, '') : a.matn }));
         }
@@ -185,10 +188,10 @@ function tema() {
   const t = tg && tg.colorScheme;
   if (t === 'light' || t === 'dark') document.documentElement.dataset.tema = t;
   if (!tg) return;
-  const st = getComputedStyle(document.documentElement), deep = st.getPropertyValue('--deep').trim();
-  qism('rang', () => tg.setHeaderColor(deep));
+  const st = getComputedStyle(document.documentElement);
+  sarlavha = '?'; tepaHolati();
   qism('rang', () => tg.setBackgroundColor(st.getPropertyValue('--void').trim()));
-  qism('rang', () => versiya('7.10') && tg.setBottomBarColor(deep));
+  qism('rang', () => versiya('7.10') && tg.setBottomBarColor(st.getPropertyValue('--void').trim()));
 }
 function olcham() {
   const d = document.documentElement.style, a = (tg && tg.safeAreaInset) || {}, b = (tg && tg.contentSafeAreaInset) || {};
@@ -314,12 +317,19 @@ async function qulfAlmash(t) {
 
 /* ══ BO'LIMLAR ═════════════════════════════════════════════════════ */
 const NOMLAR = { bugun: 'Bugun', mijozlar: 'Mijozlar', biznesim: 'Biznesim' };
-const kutadi = () => (S.d.bugun ? S.d.bugun.kutayotgan.length : S.d.mijozlar ? S.d.mijozlar.mijozlar.filter((m) => m.kut).length : 0);
+/* Kutayotganlar — ikki javobdan YANGISIDAN: biri eskirgan bo'lsa belgi yolg'on ko'rsatardi. */
+function kutganlar() {
+  const b = S.d.bugun, m = S.d.mijozlar;
+  return m && (!b || (S.vaqt.mijozlar || 0) > (S.vaqt.bugun || 0)) ? m.mijozlar.filter((o) => o.kut) : b ? b.kutayotgan : [];
+}
 
+/* Bir marta chiziladi, keyin faqat belgilanadi: aks holda tanlov sirg'alib o'tmasdi. */
 function navChiz() {
-  const n = kutadi();
-  qoy($('nav'), h`${Object.entries(NOMLAR).map(([k, nom]) => h`<button type="button" data-tab="${k}"${S.tab === k ? h` aria-current="page"` : ''}>${ikon(I[k])}<span>${nom}</span>${
-    k === 'mijozlar' && n ? h`<b class="soni" aria-label="${n} kishi javob kutyapti">${n}</b>` : ''}</button>`)}`);
+  const nav = $('nav'), n = kutganlar().length;
+  if (!nav.children.length) qoy(nav, h`${Object.entries(NOMLAR).map(([k, nom]) => h`<button type="button" data-tab="${k}">${ikon(I[k])}<span>${nom}</span></button>`)}<b class="soni" id="soni" hidden></b>`);
+  nav.querySelectorAll('button').forEach((e) => { if (e.dataset.tab === S.tab) e.setAttribute('aria-current', 'page'); else e.removeAttribute('aria-current'); });
+  nav.style.setProperty('--n', Object.keys(NOMLAR).indexOf(S.tab));
+  $('soni').hidden = !n; $('soni').textContent = n; $('soni').setAttribute('aria-label', `${n} kishi javob kutyapti`);
 }
 /* Brauzer bekor qilgan o'tish va'dalarini rad etadi — ushlanmasa konsolda istisno qoladi. */
 function otish(fn) {
@@ -341,20 +351,32 @@ function och(tab, sozla) {
 /* ⛔️ Saqlanmagan narx turganda «Biznesim» o'zi qayta yuklanmaydi: yozilgani o'chib ketardi. */
 const eskimi = (tab) => Date.now() - (S.vaqt[tab] || 0) > 60000 && !(tab === 'biznesim' && Object.keys(S.narx).length);
 
-async function yukla(tab) {
+async function yukla(tab, jonli = false) {
   const n = navbatOl(tab), e = $('s-' + tab);
-  if (!S.d[tab]) qoy(e, h`<div class="b-katta"><div><h1>${NOMLAR[tab]}</h1></div></div><div class="card"><div class="skelet"><i></i><i></i><i></i></div></div><div class="card"><div class="skelet"><i></i><i></i><i></i></div></div>`);
+  if (!S.d[tab]) qoy(e, tab === 'bugun' ? h`<div class="osmon" data-payt="tun"><div class="b-katta"><div><h1>Bugun</h1><p>Yuklanmoqda</p></div></div><div class="halqa-bosh"></div></div>` : h`<div class="b-katta"><div><h1>${NOMLAR[tab]}</h1></div></div><div class="card"><div class="skelet"><i></i><i></i><i></i></div></div><div class="card"><div class="skelet"><i></i><i></i><i></i></div></div>`);
   try {
-    const d = await ol(tab);
-    if (n !== S.navbat[tab] || (tab === 'biznesim' && Object.keys(S.narx).length)) return;
-    S.d[tab] = d; S.vaqt[tab] = Date.now(); CHIZ[tab](d); navChiz(); tepaHolati();
+    const d = await ol(tab), xom = JSON.stringify(d), eski = kutganlar().map((k) => k.chat_id);
+    if (n !== S.navbat[tab] || (tab === 'biznesim' && Object.keys(S.narx).length) || (jonli && bandmi())) return;
+    S.vaqt[tab] = Date.now();
+    if (S.d[tab] && S.xom[tab] === xom) return;             // hech narsa o'zgarmagan — ekran miltillamasin
+    S.d[tab] = d; S.xom[tab] = xom; CHIZ[tab](d); navChiz(); tepaHolati();
+    const yangi = jonli && kutganlar().find((k) => !eski.includes(k.chat_id));
+    if (yangi) toast(`${yangi.ism} javobingizni kutyapti`);
   } catch (x_) {
-    if (n !== S.navbat[tab] || x_.jim) return;
+    if (n !== S.navbat[tab] || x_.jim || (jonli && S.d[tab])) return;
     // Ma'lumot ekranda turibdi — uni xato bilan almashtirmaymiz, faqat aytamiz.
     if (S.d[tab]) { xatoAyt(x_); return; }
     if (!(x_ instanceof Xato)) console.error('[ilova]', x_);
     qoy(e, h`<div class="b-katta"><div><h1>${NOMLAR[tab]}</h1></div></div><div class="card holat-bosh"><b>Yuklanmadi</b><span>${x_ instanceof Xato ? x_.message : 'Kutilmagan xato.'}</span><button type="button" class="btn" data-qayta="${tab}">Qayta urinish</button></div>`);
   }
+}
+/* Ilova ochiq turganda yangi savol o'zi paydo bo'ladi. Odam nimadir qilayotgan bo'lsa — tegilmaydi. */
+const bandmi = () => !$('varaq').hidden || !!oynaSoati || surish || yozyapti() || !!document.querySelector('.halqa.tanlov');
+function jonliYangila() {
+  if (document.hidden || S.namuna || S.yopiq || $('ilova').hidden) return;
+  const k = S.karta;
+  if (k) { if (k.ism && !k.matn && k.bosqich !== 'sora' && !yozyapti() && !$('varaq').querySelector('button:disabled')) kartaYukla(k, true, true); return; }
+  if (S.tab !== 'biznesim' && S.d[S.tab] && !bandmi()) yukla(S.tab, true);
 }
 /* Biznesim qatnashmaydi: u yerda odam yozayotgan bo'lishi mumkin. */
 function yangila() {
@@ -363,43 +385,59 @@ function yangila() {
   const k = S.karta;
   if (k && k.ism && !k.matn && k.bosqich !== 'sora' && Date.now() - k.vaqti > 60000) kartaYukla(k);
 }
+/* Tepa «Bugun»da osmonning davomi (Telegram sarlavhasi ham), osmon o'tib ketgach — oddiy. */
+let sarlavha = '';
 function tepaHolati() {
-  const s = $('s-' + S.tab).querySelector('h1');
+  const s = $('s-' + S.tab).querySelector('h1'), t = $('tepa'), o = S.tab === 'bugun' && $('s-bugun').querySelector('.osmon');
   // Balandligi 0 (yashirin) sarlavha «ko'rinmay qoldi» deb hisoblanmasin.
-  const b = s && s.getBoundingClientRect(), ixcham = !!b && b.height > 0 && b.bottom < $('tepa').offsetHeight;
-  $('tepa').classList.toggle('ixcham', ixcham); $('tepa-nom').textContent = s ? s.textContent : '';
+  const b = s && s.getBoundingClientRect(), ixcham = !!b && b.height > 0 && b.bottom < t.offsetHeight;
+  t.classList.toggle('ixcham', ixcham); $('tepa-nom').textContent = s ? s.textContent : '';
+  const p = o && o.getBoundingClientRect().bottom > t.offsetHeight ? o.dataset.payt : '';
+  if (p) t.dataset.payt = p; else delete t.dataset.payt;
+  if (sarlavha === p) return;
+  sarlavha = p;
+  if (tg) qism('rang', () => tg.setHeaderColor(getComputedStyle(document.documentElement).getPropertyValue(p ? `--osmon-${p}` : '--deep').trim()));
 }
 
 /* ══ BUGUN ═════════════════════════════════════════════════════════ */
 const HOLAT = { huquq_yoq: 'Ruxsat yetishmayapti', avtomat_yopiq: 'Avtojavob vaqtincha yopiq' };
 const REJIM = { avtomat: 'Bot javob beryapti', yordamchi: 'Javobni siz tasdiqlaysiz', buyruq: 'Faqat buyruq bilan', kuzatuv: 'Bot faqat eslab qoladi' };
 function holatChiz() {
-  const ogoh = !S.namuna && HOLAT[S.men.holat], matn = ogoh || (S.namuna ? 'Bot ishlayapti' : REJIM[S.men.rejim] || '');
+  if (S.namuna) { qoy($('holat'), h`<span class="holat">Bu namuna</span><button type="button" class="btn primary sm" data-amal="${S.men.pro ? 'ulash' : 'pro'}">${S.men.pro ? 'Ulash' : 'Pro olish'}</button>`); return; }
+  const ogoh = HOLAT[S.men.holat], matn = ogoh || REJIM[S.men.rejim] || '';
   qoy($('holat'), !matn ? h`` : ogoh ? h`<button type="button" class="holat ogoh" data-amal="huquq"><i></i>${matn}</button>` : h`<span class="holat"><i></i>${matn}</span>`);
 }
 
-const RAD = (soat) => soat / 12 * Math.PI - Math.PI / 2;
+/* ── Osmon: kun — aylana, tushlik tepada, yarim tun pastda. Quyosh (kechasi oy)
+   o'sha soatda turadi; surilsa osmon rangi ham o'sha paytnikiga aylanadi. ── */
+const payt = (s) => (s < 5 || s >= 21 ? 'tun' : s < 8 ? 'tong' : s < 17 ? 'kun' : 'shom');
+const RAD = (soat) => soat / 12 * Math.PI + Math.PI / 2;
 const nuqta = (soat, r) => [160 + r * Math.cos(RAD(soat)), 160 + r * Math.sin(RAD(soat))].map((n) => n.toFixed(1));
-/* Kun — aylana: tepada yarim tun, soat mili bo'ylab. Ustun — o'sha soatdagi
-   savollar soni, ichki yashil yoy — do'kon ochiq payti. */
+/* `f` — kasr soat. 0…24 → -180°…180°: yarim tundan sakrab o'tmaydi. */
+function milQoy(f) {
+  $('mil').style.transform = `rotate(${(f - 12) * 15}deg)`; $('quyosh').style.transform = `rotate(${(12 - f) * 15}deg)`;
+  $('s-bugun').querySelector('.osmon').dataset.payt = payt(Math.floor(f)); tepaHolati();
+}
+/* Ustun — o'sha soatdagi savollar soni, yashil yoy — do'kon ochiq payti. */
 function halqa(d) {
   const eng = Math.max(6, ...d.soatlar.map((s) => s.soni));
-  return h`<div class="halqa" id="halqa"><svg viewBox="0 0 320 320" aria-hidden="true">
-${d.soatlar.map((_, i) => { const [a, b] = nuqta(i + 0.06, 92), [c, e] = nuqta(i + 0.94, 92); return h`<path class="ish${d.ochiq && d.ochiq[i] ? ' ochiq' : ''}" d="M${a} ${b}A92 92 0 0 1 ${c} ${e}"/>`; })}
+  return h`<div class="halqa${S.kirdi ? '' : ' kir'}" id="halqa"><svg viewBox="0 0 320 320" aria-hidden="true">
+${d.soatlar.map((_, i) => { const [a, b] = nuqta(i + 0.06, 98), [c, e] = nuqta(i + 0.94, 98); return h`<path class="ish${d.ochiq && d.ochiq[i] ? ' ochiq' : ''}" d="M${a} ${b}A98 98 0 0 1 ${c} ${e}"/>`; })}
 ${d.soatlar.map((s, i) => {
-    const kel = i > d.hozir, r = 104 + (s.soni && !kel ? 6 + s.soni / eng * 38 : 0.01), [a, b] = nuqta(i + 0.5, 104), [c, e] = nuqta(i + 0.5, r);
+    const kel = i > d.hozir, r = 116 + (s.soni && !kel ? 7 + s.soni / eng * 29 : 0.01), [a, b] = nuqta(i + 0.5, 116), [c, e] = nuqta(i + 0.5, r);
     return h`<line class="ust${kel ? ' kel' : !s.soni ? ' jim' : s.uzat ? ' uzat' : ''}" data-soat="${i}" pathLength="1" style="--i:${i}" x1="${a}" y1="${b}" x2="${c}" y2="${e}"/>`;
   })}
-${[0, 6, 12, 18].map((s) => { const [a, b] = nuqta(s, 76); return h`<text x="${a}" y="${Number(b) + 4}">${String(s).padStart(2, '0')}</text>`; })}
-${(() => { const [a, b] = nuqta(d.hozir + 0.5, 92); return h`<circle class="hozir" cx="${a}" cy="${b}" r="6"/>`; })()}
+${[0, 6, 12, 18].map((s) => { const [a, b] = nuqta(s, 77); return h`<text x="${a}" y="${Number(b) + 4}">${String(s).padStart(2, '0')}</text>`; })}
 <circle cx="160" cy="160" r="122" fill="none" stroke="transparent" stroke-width="76" pointer-events="stroke"/></svg>
 <input type="range" id="vaqt" min="0" max="${d.hozir}" step="1" value="${d.hozir}" aria-label="Kun soati">
+<div class="mil" id="mil"><div class="quyosh" id="quyosh"></div></div>
 <button type="button" class="markaz" data-amal="markaz"><b id="m-son"></b><span id="m-izoh"></span></button></div>`;
 }
 function markazJami() {
   const d = S.d.bugun, n = d.avto + d.tasdiq;
   $('m-son').textContent = son(n); $('m-son').className = n > 999 ? 'uzun' : ''; $('m-izoh').textContent = 'javob bugun';
   $('halqa').classList.remove('tanlov');
+  if (!surish) milQoy(d.hozir + 0.5);
 }
 function soatQoy(soat, markazda = true) {
   const d = S.d.bugun, v = d.voqealar[soat], s = d.soatlar[soat], vaqt = String(soat).padStart(2, '0') + ':00';
@@ -409,6 +447,7 @@ function soatQoy(soat, markazda = true) {
   if (markazda) {
     $('halqa').classList.add('tanlov');
     $('m-son').textContent = vaqt; $('m-son').className = 'uzun'; $('m-izoh').textContent = s.soni ? `${s.soni} ta savol` : 'jimlik';
+    if (!surish) milQoy(soat + 0.5);
   } else markazJami();
   const holat = d.soatlar.every((q) => !q.soni) ? 'Bugun hali savol kelmadi' : !s.soni ? 'Bu soatda savol bo‘lmagan' : v && v.uzat ? 'Bot bilmadi, sizga uzatdi'
     : ochiq === false ? 'Do‘kon yopiq edi, bot javob berdi' : 'Bot o‘zi javob berdi';
@@ -417,33 +456,44 @@ function soatQoy(soat, markazda = true) {
     : s.soni ? h`<p class="izoh">Bu soatdagi yozishma saqlanmagan.</p>` : h``);
   const r = $('vaqt'); r.value = soat; r.setAttribute('aria-valuetext', `${$('lahza-vaqt').textContent}, ${holat}`);
 }
-let oynaSoati = null;
+let oynaSoati = null, surish = false;
+function oynaBelgi(ketyapti) {
+  const t = $('oyna'); if (!t) return;
+  qoy(t, ikon(ketyapti ? I.toxta : I.oyna)); t.setAttribute('aria-label', ketyapti ? 'To‘xtatish' : 'Kunni ko‘rish');
+}
 function oynaToxta() {
   clearInterval(oynaSoati); oynaSoati = null;
-  const t = $('oyna'); if (t) qoy(t, h`${ikon(I.oyna)}Kunni ko‘rish`);
+  oynaBelgi(false);
 }
 
-function kutQator(k) {
-  return h`<button type="button" class="row" data-mijoz="${k.chat_id}"><span class="person ikki"><span class="av pro">${harf(k.ism)}</span><span class="t"><b>${k.ism}</b><span>${k.savol}</span></span></span><small>${k.vaqt}</small>${ikon(I.ong)}</button>`;
-}
 /* Harf — har qanday yozuvdan; emoji yoki raqamli ismda savol belgisi. */
 const harf = (ism) => ((String(ism).match(/\p{L}/u) || ['?'])[0]).toUpperCase();
+/* Har mijozning o'z rangi bor va u o'zgarmaydi: ro'yxatda ko'z ism o'qimasdan ham topadi. */
+const avatar = (m, kut) => h`<span class="av r${[...String(m.chat_id)].reduce((a, c) => a + c.charCodeAt(0), 0) % 5}${kut ? ' kut' : ''}">${harf(m.ism)}</span>`;
 
+/* Ilovadagi yagona shoshilinch ish — birinchi ekranda, bitta bosishda. */
+function kutganTugma(k) {
+  if (!k.length) return '';
+  return h`<button type="button" class="kutgan" data-mijoz="${k[0].chat_id}"><span class="avlar">${k.slice(0, 3).map((m) => avatar(m))}</span><span class="t"><b>${
+    k.length > 1 ? `${k.length} kishi javobingizni kutyapti` : `${k[0].ism} javobingizni kutyapti`}</b><span>${k[0].savol}</span></span>${ikon(I.ong)}</button>`;
+}
 function bugunChiz(d) {
-  const jami = d.avto + d.tasdiq, kut = d.kutayotgan.slice(0, 3), kunlar = d.kunlar || [], eng = Math.max(1, ...kunlar.map((k) => k.soni));
-  const nom = S.namuna ? S.nom.trim() || 'Do‘koningiz' : d.nomi || 'Bugun';
+  const jami = d.avto + d.tasdiq, kunlar = d.kunlar || [], eng = Math.max(1, ...kunlar.map((k) => k.soni));
+  const nom = S.namuna ? S.nom.trim() || 'Do‘koningiz' : d.nomi || 'Bugun', bor = d.soatlar.some((s) => s.soni);
   oynaToxta();
-  qoy($('s-bugun'), h`<div class="b-katta"><div><h1 id="dokon">${nom}</h1><p>${S.namuna ? 'Bot kun bo‘yi shunday ishlaydi' : katta(d.sana)}</p></div></div>
-<div class="card halqa-karta">${halqa(d)}<div class="kalitcha">${d.ochiq ? h`<span><i></i>do‘kon ochiq payt</span>` : ''}${d.soatlar.some((s) => s.uzat) ? h`<span><i class="uz"></i>sizga uzatilgan</span>` : ''}</div>
-<div class="lahza"><div class="lahza-bosh"><p><b id="lahza-vaqt"></b> <span id="lahza-matn" aria-live="polite"></span></p>${d.soatlar.some((s) => s.soni) ? h`<button type="button" class="btn sm" id="oyna" data-amal="oyna"></button>` : ''}</div><div class="gaplar${d.soatlar.some((s) => s.soni) ? '' : ' bosh'}" id="lahza-gap"></div></div></div>
+  qoy($('s-bugun'), h`<div class="osmon" data-payt="${S.kirdi ? payt(d.hozir) : 'tun'}"><div class="b-katta"><div><h1 id="dokon">${nom}</h1><p>${S.namuna ? 'Do‘kon va raqamlar o‘ylab topilgan' : katta(d.sana)}</p></div>${bor ? h`<button type="button" class="btn oyna" id="oyna" data-amal="oyna"></button>` : ''}</div>
+${kutganTugma(d.kutayotgan)}
+${halqa(d)}<div class="kalitcha">${d.ochiq ? h`<span><i></i>do‘kon ochiq payt</span>` : ''}${d.soatlar.some((s) => s.uzat) ? h`<span><i class="uz"></i>sizga uzatilgan</span>` : ''}</div>
+<div class="lahza"><div class="lahza-bosh"><p><b id="lahza-vaqt"></b> <span id="lahza-matn" aria-live="polite"></span></p></div><div class="gaplar${bor ? '' : ' bosh'}" id="lahza-gap"></div></div></div>
 ${S.namuna ? pitch() : ''}
 ${!d.bilim_bor ? h`<div class="card"><h2>Bot hali biznesingizni bilmaydi</h2><p class="izoh">Mahsulot va narxlarni yozing, bot faqat shularga tayanib javob beradi.</p><button type="button" class="btn primary keng" style="margin-top:14px" data-tab="biznesim">Narxlarni yozish</button></div>` : ''}
-${kut.length ? h`<div class="card"><header><h2>Sizdan javob kutyapti</h2></header><div class="rows">${kut.map(kutQator)}</div>${d.kutayotgan.length > 3 ? h`<button type="button" class="havola" data-amal="kutganlar">Hammasi: ${d.kutayotgan.length} kishi</button>` : ''}</div>` : ''}
 ${d.oy_mijoz || jami ? h`<div class="b-son"><div class="card">${d.ochiq ? h`<b class="num">${son(d.yopiqda)}</b><p>ta savolga bugun yopiq paytda javob berildi</p>` : h`<b class="num">${son(jami)}</b><p>ta savolga bugun javob berildi</p>`}</div>
 <div class="card"><b class="num">${son(d.oy_mijoz)}</b><p>ta mijoz ${d.oy}da yozdi</p></div></div>` : ''}
-${d.oy_javob || jami ? h`<div class="card"><h2>${katta(d.oy)}da ${son(d.oy_javob)} ta javob</h2><p class="izoh">Oxirgi 14 kun</p><div class="kunlar" role="img" aria-label="Oxirgi 14 kun: ${kunlar.map((k) => `${k.kun} ${k.soni} ta`).join(', ')}">${
-    kunlar.map((k, i) => h`<i class="${i === kunlar.length - 1 ? 'bugun' : k.soni ? '' : 'jim'}" style="height:${k.soni ? 10 + Math.round(k.soni / eng * 90) : 6}%"></i>`)}</div><div class="kun-izoh"><span>${kunlar.length ? kunlar[0].kun : ''}</span><span>bugun</span></div></div>`
-    : h`<div class="card"><h2>Birinchi mijozni kutyapmiz</h2><p class="izoh">Kimdir yozishi bilan savol va botning javobi halqada ko‘rinadi.</p></div>`}`);
+${d.oy_javob || jami ? h`<div class="card"><h2>${katta(d.oy)}da ${son(d.oy_javob)} ta javob</h2><p class="izoh" id="kun-nom" aria-live="polite">Oxirgi 14 kun</p><div class="kunlar">${
+    kunlar.map((k, i) => h`<button type="button" data-kun="${i}" aria-label="${k.kun}: ${k.soni} ta javob"><i class="${i === kunlar.length - 1 ? 'bugun' : k.soni ? '' : 'jim'}" style="height:${k.soni ? 10 + Math.round(k.soni / eng * 90) : 6}%"></i></button>`)}</div><div class="kun-izoh"><span>${kunlar.length ? kunlar[0].kun : ''}</span><span>bugun</span></div></div>`
+    : h`<div class="card"><h2>Birinchi mijozni kutyapmiz</h2><p class="izoh">Kimdir yozishi bilan savol va botning javobi osmonda ko‘rinadi.</p></div>`}`);
+  // Ilova ochilganda quyosh yarim tundan hozirgacha yuradi — bir marta, har yangilanishda emas.
+  $('mil').style.transform = `rotate(${S.kirdi ? (d.hozir - 11.5) * 15 : -180}deg)`; void $('mil').offsetWidth; S.kirdi = true;
   // Eng ta'sirlisi — do'kon yopiq paytdagi oxirgi javob; bo'lmasa oxirgisi.
   const soatlar = Object.keys(d.voqealar).map(Number), tunda = soatlar.filter((s) => d.voqealar[s].ochiq === false && !d.voqealar[s].uzat);
   soatQoy(S.namuna ? 2 : (tunda.length ? tunda : soatlar).at(-1) ?? d.hozir, false); oynaToxta();
@@ -456,29 +506,28 @@ ${S.men.pro ? '' : h`<input class="kiritish" id="dokon-nomi" maxlength="30" auto
 
 /* ══ MIJOZLAR ══════════════════════════════════════════════════════ */
 function mijozlarChiz(d) {
-  const f = S.filtr, kut = d.mijozlar.filter((m) => m.kut).length;
+  const f = S.filtr;
   if (f.tur && !d.pufaklar.some((p) => p.nom === f.tur)) f.tur = '';
-  if (!kut) f.kut = false;
-  const eng = Math.max(1, ...d.pufaklar.map((p) => p.soni));
+  const eng = Math.max(1, ...d.pufaklar.map((p) => p.soni)), chap = $('s-mijozlar').querySelector('.talab')?.scrollLeft || 0;
   qoy($('s-mijozlar'), h`<div class="b-katta"><div><h1>Mijozlar</h1><p>${d.mijozlar.length ? `${son(d.mijozlar.length)} kishi sizga yozgan` : 'Sizga yozgan hamma odam shu yerda'}</p></div>${
     d.mijozlar.length ? h`<button type="button" class="btn" data-amal="excel">${ikon(I.fayl)}Excel</button>` : ''}</div>
-${d.pufaklar.length ? h`<div class="card"><header><h2>Oxirgi 30 kunda nima so‘rashdi</h2></header><div class="talab${f.tur ? ' tanlov' : ''}">${d.pufaklar.map((p) =>
-    h`<button type="button" class="bar" data-tur="${p.nom}" aria-pressed="${String(f.tur === p.nom)}"><span>${p.nom}</span><span class="track"><span class="fill" style="display:block;width:${Math.max(4, Math.round(p.soni / eng * 100))}%"></span></span><b class="n">${son(p.soni)}</b></button>`)}</div></div>` : ''}
 ${d.mijozlar.length ? h`<label class="field b-qidir">${ikon(I.qidir)}<input type="search" id="soz" autocomplete="off" aria-label="Mijozlardan qidirish" placeholder="Ism, telefon yoki mahsulot" value="${f.soz}"></label>` : ''}
-${kut ? h`<div class="chips"><button type="button" class="chip" data-kut="" aria-pressed="${String(!f.kut)}">Hammasi</button><button type="button" class="chip" data-kut="1" aria-pressed="${String(f.kut)}">Javob kutyapti<span class="n">${kut}</span></button></div>` : ''}
+${d.pufaklar.length ? h`<div><h2 class="kichik">Oxirgi 30 kunda nima so‘rashdi</h2><div class="talab">${d.pufaklar.map((p) =>
+    h`<button type="button" data-tur="${p.nom}" aria-pressed="${String(f.tur === p.nom)}"><i style="height:${Math.max(8, Math.round(p.soni / eng * 100))}%"></i><b>${son(p.soni)}</b><span>${p.nom}</span></button>`)}</div></div>` : ''}
 <div class="card" id="royxat"></div>`);
+  if (chap) $('s-mijozlar').querySelector('.talab').scrollLeft = chap;
   royxatChiz();
 }
 const oddiy = (s) => String(s).toLowerCase().replace(/[ʻʼ’‘`']/g, '');
 const guruh = (m) => (m.kut ? 'Javob kutyapti' : m.vaqt.includes(':') ? 'Bugun' : m.vaqt === 'kecha' ? 'Kecha' : 'Oldinroq');
 function royxatChiz() {
   const d = S.d.mijozlar, f = S.filtr, s = oddiy(f.soz.trim()), raqam = s.replace(/\D/g, '');
-  const mos = d.mijozlar.filter((m) => (!f.kut || m.kut) && (!f.tur || m.tur === f.tur) && (!s || oddiy(m.ism + ' ' + m.qiziqish).includes(s)
+  const mos = d.mijozlar.filter((m) => (!f.tur || m.tur === f.tur) && (!s || oddiy(m.ism + ' ' + m.qiziqish).includes(s)
     || (raqam.length > 2 && m.tel.replace(/\D/g, '').includes(raqam))));
   let oldingi = '';
   qoy($('royxat'), mos.length ? h`<div class="rows">${mos.slice(0, f.kop).map((m) => {
     const g = guruh(m), bosh = g !== oldingi ? h`<div class="kun-bosh">${g}</div>` : ''; oldingi = g;
-    return h`${bosh}<button type="button" class="row" data-mijoz="${m.chat_id}"><span class="person"><span class="av${m.kut ? ' pro' : ''}">${harf(m.ism)}</span><span class="t"><b>${m.ism}</b><span>${m.qiziqish || m.tel}</span></span></span><small>${m.vaqt}</small></button>`;
+    return h`${bosh}<button type="button" class="row" data-mijoz="${m.chat_id}"><span class="person${m.savol ? ' ikki' : ''}">${avatar(m, m.kut)}<span class="t"><b>${m.ism}</b><span>${m.savol || m.qiziqish || m.tel}</span></span></span><small>${m.vaqt}</small></button>`;
   })}</div>${mos.length > f.kop ? h`<button type="button" class="havola" data-amal="kop">Yana ko‘rsatish (${mos.length - f.kop})</button>` : ''}`
     : h`<div class="holat-bosh">${d.mijozlar.length ? 'Bunday mijoz topilmadi. Ismning bir qismini yoki telefonning oxirgi raqamlarini yozib ko‘ring.'
       : 'Hali hech kim yozmagan. Kimdir Telegram’da sizga yozsa, shu yerda paydo bo‘ladi.'}</div>`);
@@ -491,11 +540,14 @@ function kartaOch(chat_id) {
   varaqOch(h`<div class="v-bosh"><h2 id="varaq-nom">${m ? m.ism : 'Mijoz'}</h2></div><div class="v-ich"><div class="skelet"><i></i><i></i><i></i></div></div>`, true);
   kartaYukla(k);
 }
-async function kartaYukla(k, jim = false) {
+/* Jonli yangilash yozayotgan odamning klaviaturasini yopmasin. */
+const yozyapti = () => !!document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && document.activeElement.type !== 'range';
+async function kartaYukla(k, jim = false, jonli = false) {
   const n = navbatOl('karta');
   try {
-    const m = await ol('mijoz/' + k.chat_id);
-    if (S.karta !== k || n !== S.navbat.karta) return;
+    const m = await ol('mijoz/' + k.chat_id), xom = JSON.stringify(m);
+    if (S.karta !== k || n !== S.navbat.karta || (jonli && (xom === k.xom || k.matn || yozyapti()))) return;
+    k.xom = xom;
     Object.assign(k, m, { vaqti: Date.now(), bosqich: m.savol ? 'kut' : 'erkin' }); kartaChiz();
   } catch (e) {
     if (S.karta !== k || n !== S.navbat.karta || e.jim) return;
@@ -507,19 +559,22 @@ function kartaChiz() {
   const k = S.karta, kut = k.bosqich === 'kut';
   let kun = '';
   const tayyor = !kut ? [] : k.savol.tayyor.length ? k.savol.tayyor : /bormi|bor mi/i.test(k.savol.matn) ? ['Ha, bor.', 'Hozircha yo‘q.'] : [];
+  // Navbat bilan javob berish: varaqni yopib, ro'yxatdan keyingisini qidirish shart emas.
+  const keyingi = k.javoblandi && kutganlar().find((o) => o.chat_id !== k.chat_id);
   const past = k.bosqich === 'sora' ? h`<div class="v-savol"><b>Bot buni eslab qolsinmi?</b>Keyingi safar shu savolga o‘zi javob beradi.</div><div class="actions"><button type="button" class="btn primary" data-eslab="1">Eslab qolsin</button><button type="button" class="btn" data-eslab="0">Kerak emas</button></div>`
     : !k.yozsa_boladi && !kut ? h`<p class="izoh">${k.kanal} faqat oxirgi 24 soatda yozgan odamga javob yozishga ruxsat beradi. ${k.ism} yana yozsa, shu yerdan javob berasiz.</p>`
-      : h`${kut ? h`<div class="v-savol">${k.savol.qoralama ? 'Bot javob taklif qildi, tekshirib yuboring' : 'Bot javobini bilmadi'}, ${k.savol.vaqt}<b>${k.savol.matn}</b></div>` : ''}
+      : h`${keyingi ? h`<button type="button" class="keyingi" data-mijoz="${keyingi.chat_id}">${avatar(keyingi)}<span class="t"><small>Keyingi savol, ${keyingi.ism}</small><b>${keyingi.savol}</b></span>${ikon(I.ong)}</button>`
+        : k.javoblandi ? h`<p class="hammasi">${ikon(I.bor)}Hammaga javob berdingiz</p>` : ''}${kut ? h`<div class="v-savol">${k.savol.qoralama ? 'Bot javob taklif qildi, tekshirib yuboring' : 'Bot javobini bilmadi'}, ${k.savol.vaqt}<b>${k.savol.matn}</b></div>` : ''}
 ${tayyor.length ? h`<div class="v-tayyor">${tayyor.map((t) => h`<button type="button" data-tayyor="${t}">${t}</button>`)}</div>` : ''}
 <div class="v-yoz"><textarea class="kiritish" id="javob" rows="1" maxlength="2000" aria-label="${k.ism} uchun javob" placeholder="Javob yozing">${k.matn}</textarea><button type="button" data-amal="yubor" aria-label="Yuborish">${ikon(I.yubor)}</button></div>`;
   // Faqat raqamlar: `tel:` ichiga boshqa narsa tushmasin; havola — faqat https.
   const tel = k.tel.replace(/[^\d+]/g, ''), havola = /^https:\/\//.test(k.havola);
-  varaqAlmash(h`<div class="v-bosh"><div class="v-odam"><span class="person ikki"><span class="av pro">${harf(k.ism)}</span><span class="t"><b id="varaq-nom">${k.ism}</b><span>${[k.tel, k.qiziqish].filter(Boolean).join(', ') || k.kanal}</span></span></span>
+  varaqAlmash(h`<div class="v-bosh"><div class="v-odam"><span class="person ikki">${avatar(k)}<span class="t"><b id="varaq-nom">${k.ism}</b><span>${[k.tel, k.qiziqish].filter(Boolean).join(', ') || k.kanal}</span></span></span>
 ${tel ? h`<a class="btn" href="tel:${tel}" aria-label="Qo‘ng‘iroq qilish">${ikon(I.tel)}</a>` : ''}${havola ? h`<button type="button" class="btn" data-amal="chat" aria-label="Chatni ochish">${ikon(I.chat)}</button>` : ''}</div>
 ${typeof k.bot_yoniq === 'boolean' ? h`<div class="v-kalit"><span id="kalit-nom">${kalitMatni(k.bot_yoniq)}</span><button type="button" class="switch" aria-pressed="${String(k.bot_yoniq)}" aria-label="Bu suhbatda bot javob bersin" data-amal="kalit"></button></div>` : ''}</div>
 <div class="v-ich v-suhbat"><div class="gaplar">${k.suhbat.length ? k.suhbat.map((s) => {
     const y = s.kun !== kun ? h`<div class="v-kun">${s.kun}</div>` : ''; kun = s.kun;
-    return h`${y}<div class="gap${s.mijoz ? '' : ' bot'}${s.yangi ? ' yangi' : ''}">${s.matn}</div>`;
+    return h`${y}<div class="gap${s.mijoz ? '' : ' bot'}${s.yangi ? ' yangi' : ''}">${s.matn}${s.soat ? h`<time>${s.soat}</time>` : ''}</div>`;
   }) : h`<p class="izoh">Saqlangan yozishma yo‘q. Suhbatlar 90 kun saqlanadi.</p>`}</div></div><div class="v-past">${past}</div>`);
   const j = $('javob'); if (j) boyi(j);
   const ich = $('varaq').querySelector('.v-ich'); ich.scrollTop = ich.scrollHeight;
@@ -530,6 +585,7 @@ async function javobYubor() {
   const k = S.karta, matn = $('javob').value.trim();
   if (!matn) { $('javob').focus(); return; }
   let r;
+  navbatOl('karta');                        // yo'ldagi jonli o'qish yuborilayotgan matn ustiga chizmasin
   try { r = await ol(`mijoz/${k.chat_id}/javob`, { matn, id: k.savol ? k.savol.id : null }); } catch (e) {
     // ⚠️ Aloqa uzilgan bo'lsa xabar KETGAN bo'lishi mumkin: suhbatni qayta o'qiymiz, matn joyida qoladi.
     if (!e.noaniq) throw e;
@@ -537,43 +593,48 @@ async function javobYubor() {
     throw new Xato('Aloqa uzildi, xabar ketgan bo‘lishi mumkin. Qayta yuborishdan oldin suhbatga qarang.');
   }
   S.qoralama.delete(k.chat_id); S.ozgardi = true; asosiyTugma();
+  delete S.xom.bugun; delete S.xom.mijozlar;
+  if (S.d.bugun) S.d.bugun.kutayotgan = S.d.bugun.kutayotgan.filter((o) => o.chat_id !== k.chat_id);
+  if (S.d.mijozlar) S.d.mijozlar.mijozlar.forEach((o) => { if (o.chat_id === k.chat_id) { o.kut = false; o.savol = ''; } });
+  navChiz();
   if (S.karta !== k) { toast('Yuborildi'); return; }
   k.suhbat.push({ mijoz: false, matn, kun: 'Bugun', yangi: true });
-  k.yuborildi = k.savol; k.savol = null; k.matn = ''; k.yozsa_boladi = true;
+  k.yuborildi = k.savol; k.savol = null; k.matn = ''; k.yozsa_boladi = true; k.javoblandi = !!k.yuborildi;
   k.bosqich = k.yuborildi && r.eslab ? 'sora' : 'erkin';
   if (k.bosqich === 'erkin') toast('Yuborildi'); else titroq('ok');
   kartaChiz();
 }
 
 /* ══ BIZNESIM ══════════════════════════════════════════════════════ */
-const QOSHILADI = [['nomi', 'Nomi', 'Nomi: ', 'Masalan, Nafosat kiyim'], ['yetkazish', 'Yetkazish', 'Yetkazib berish: ', 'Masalan, shahar bo‘ylab 25 000 so‘m'],
-  ['manzil', 'Manzil', 'Manzil: ', 'Masalan, Chilonzor, 9-mavze'], ['vaqt', 'Ish vaqti', 'Ish vaqti: ', 'Masalan, har kuni 09:00-20:00']];
+/* Mijoz ko'p so'raydigan savollar: egasi botning nimani BILMASLIGINI bir qarashda ko'radi. */
+const QOSHILADI = [['nomi', 'Nomingiz nima?', 'Nomi: ', 'Masalan, Nafosat kiyim'], ['yetkazish', 'Yetkazib berasizlarmi?', 'Yetkazib berish: ', 'Masalan, shahar bo‘ylab 25 000 so‘m'],
+  ['manzil', 'Qayerda joylashgansiz?', 'Manzil: ', 'Masalan, Chilonzor, 9-mavze'], ['vaqt', 'Qachon ochiqsiz?', 'Ish vaqti: ', 'Masalan, har kuni 09:00-20:00'],
+  ['tolov', 'Qanday to‘lasa bo‘ladi?', 'To‘lov: ', 'Masalan, naqd yoki karta orqali']];
 
 function biznesimChiz(d) {
   const tur = (t) => d.qatorlar.filter((q) => q.tur === t), mahsulot = tur('mahsulot'), fakt = tur('fakt'), malumot = tur('malumot');
-  if (!mahsulot.some((m) => m.i === S.tanlangan)) S.tanlangan = mahsulot.length ? mahsulot[0].i : null;
-  const qator = (nom, ichi, amal) => h`<button type="button" class="row" ${amal}>${nom ? h`<span class="q-nom">${nom}</span>` : ''}${ichi}${ikon(I.ong)}</button>`;
-  const mat = (m) => h`<span class="q-mat">${m}</span>`, foiz = Math.min(100, Math.round(d.belgi / d.chegara * 100));
+  const qator = (ichi, amal, belgi = '') => h`<button type="button" class="row" ${amal}>${belgi}${ichi}${ikon(I.ong)}</button>`;
+  const mat = (m, savol) => h`<span class="q-mat">${savol ? h`<small>${savol}</small>` : ''}${m}</span>`, foiz = Math.min(100, Math.round(d.belgi / d.chegara * 100));
+  const yoq = QOSHILADI.filter(([k]) => !malumot.some((q) => q.kalit === k)).length;
   qoy($('s-biznesim'), h`<div class="b-katta"><div><h1>Biznesim</h1><p>Bot mijozga faqat shu yerdagini aytadi</p></div></div>
-${mahsulot.length ? h`<div class="card misol"><h2>Mijoz shunday javob oladi</h2><div class="gaplar" id="misol" aria-live="polite"></div></div>` : ''}
-<div class="card"><header><h2>Mahsulot va narxlar</h2></header>${mahsulot.length ? mahsulot.map((m) => h`<div class="narx-q${m.i in S.narx ? ' ozgardi' : ''}"><button type="button" data-qator="${m.i}" aria-label="${m.nom}: o‘zgartirish"><b>${m.nom}</b><span>${m.izoh}</span></button><label><input inputmode="numeric" autocomplete="off" aria-label="${m.nom} narxi" data-narx="${m.i}" value="${S.narx[m.i] ?? son(m.narx)}">${birlik(m)}</label></div>`)
+<div class="card"><header><h2>Mahsulot va narxlar</h2></header>${mahsulot.length ? mahsulot.map((m) => h`<div class="narx-q${m.i in S.narx ? ' ozgardi' : ''}"><button type="button" data-qator="${m.i}" aria-label="${m.nom}: o‘zgartirish"><b>${m.nom}</b><span>${m.izoh}</span></button><label><input inputmode="numeric" autocomplete="off" aria-label="${m.nom} narxi" data-narx="${m.i}" value="${S.narx[m.i] ?? son(m.narx)}">${birlik(m)}</label><p class="narx-bot" aria-live="polite">${narxGapi(m)}</p></div>`)
     : h`<p class="izoh">Hali mahsulot yo‘q. Birinchisini qo‘shing, bot darhol shu narxni aytadi.</p>`}
 <button type="button" class="btn keng" style="margin-top:10px" data-amal="mahsulot">${ikon(I.plus)}Mahsulot qo‘shish</button></div>
-<div class="card"><header><h2>Asosiy ma’lumotlar</h2></header><div class="rows">${QOSHILADI.map(([k, nom]) => {
+<div class="card"><h2>Mijozlar ko‘p so‘raydi</h2><p class="izoh">${yoq === QOSHILADI.length ? 'Bot bu savollarning javobini hali bilmaydi' : yoq ? `Bot ${QOSHILADI.length} savoldan ${QOSHILADI.length - yoq} tasiga javob biladi` : 'Bot bu savollarning hammasiga javob biladi'}</p>
+<div class="bilim" aria-hidden="true">${QOSHILADI.map((_, i) => h`<i class="${i < QOSHILADI.length - yoq ? 'bor' : ''}"></i>`)}</div><div class="rows">${QOSHILADI.map(([k, savol]) => {
     const bor = malumot.filter((q) => q.kalit === k);
-    return bor.length ? bor.map((q) => qator(nom, mat(q.qiymat), h`data-qator="${q.i}"`)) : qator(nom, h`<span class="q-mat yoz">Yozish</span>`, h`data-qosh="${k}"`);
+    return bor.length ? bor.map((q) => qator(mat(q.qiymat, savol), h`data-qator="${q.i}"`, h`<span class="q-bel bor">${ikon(I.bor)}</span>`))
+      : qator(h`<span class="q-mat yoz"><small>${savol}</small>Javobini yozing</span>`, h`data-qosh="${k}"`, h`<span class="q-bel">${ikon(I.plus)}</span>`);
   })}</div></div>
-<div class="card"><header><h2>Boshqa ma’lumotlar</h2></header><div class="rows">${tur('boshqa').map((q) => qator('', mat(q.matn), h`data-qator="${q.i}"`))}${qator('', h`<span class="q-mat yoz">Yana qo‘shish</span>`, h`data-qosh=""`)}</div></div>
-${fakt.length ? h`<div class="card"><header><h2>Bot eslab qolgan javoblar</h2></header><div class="rows">${fakt.map((q) => qator('', h`<span class="q-mat"><small>${q.savol}</small>${q.javob}</span>`, h`data-qator="${q.i}"`))}</div></div>` : ''}
-<div class="card"><h2>Botga yozilgan joy</h2><p class="izoh">${son(d.belgi)} / ${son(d.chegara)} belgi${foiz > 85 ? '. Joy kam qoldi, eskirgan qatorlarni o‘chiring.' : ''}</p><div class="progress"><i class="${foiz > 85 ? 'warn' : ''}" style="width:${foiz}%"></i></div></div>
+<div class="card"><header><h2>Boshqa ma’lumotlar</h2></header><div class="rows">${tur('boshqa').map((q) => qator(mat(q.matn), h`data-qator="${q.i}"`))}${qator(h`<span class="q-mat yoz">Yana qo‘shish</span>`, h`data-qosh=""`)}</div></div>
+${fakt.length ? h`<div class="card"><header><h2>Bot eslab qolgan javoblar</h2></header><div class="rows">${fakt.map((q) => qator(mat(q.javob, q.savol), h`data-qator="${q.i}"`))}</div></div>` : ''}
+${foiz > 85 ? h`<div class="card"><h2>Joy kam qoldi</h2><p class="izoh">${son(d.belgi)} / ${son(d.chegara)} belgi yozilgan. Eskirgan qatorlarni o‘chiring.</p><div class="progress"><i class="warn" style="width:${foiz}%"></i></div></div>` : ''}
 ${BM && !S.namuna && (BM.isBiometricAvailable || qulfBor) ? h`<div class="card"><h2>Shu telefon</h2><div class="v-kalit"><span>${bioNomi()} qulfi. Telefoningiz boshqa odamda bo‘lsa ham mijozlar ro‘yxati ochilmaydi.</span><button type="button" class="switch" data-amal="qulf" aria-pressed="${String(qulfBor)}" aria-label="${bioNomi()} qulfi"></button></div></div>` : ''}`);
-  misolChiz(); asosiyTugma();
+  asosiyTugma();
 }
-function misolChiz() {
-  const m = S.d.biznesim.qatorlar.find((q) => q.i === S.tanlangan), e = $('misol');
-  if (!m || !e) return;
-  qoy(e, h`<div class="gap">${m.nom} qancha turadi?</div><div class="gap bot">${m.nom} <b>${S.narx[m.i] ?? son(m.narx)} ${birlik(m)}</b>.${m.izoh ? ` ${katta(m.izoh)}.` : ''}</div>`);
-}
+/* O'zgargan narx yonida — bot mijozga aynan nima deyishi. Faqat O'ZGARGANDA chiqadi:
+   fokusda chiqsa, boshqa qatorga bosganda ro'yxat sirpanib, barmoq adashardi. */
+const narxGapi = (m) => h`Bot endi shunday deydi: <b>${m.nom} ${S.narx[m.i] || '…'} ${birlik(m)}</b>. Eski narx ${son(m.narx)}.`;
 /* Saqlanmagan narxlar ham shu so'rovda ketadi: javob butun ro'yxatni
    yangilaydi, alohida yuborilsa ekrandagi yozilgan narx yo'qolardi. */
 async function biznesSaqla(amallar, matn, bekor = null) {
@@ -588,7 +649,7 @@ async function biznesSaqla(amallar, matn, bekor = null) {
 }
 function yangiBiznes(d) {
   navbatOl('biznesim');                     // yo'ldagi eski o'qish endi yozilmasin
-  S.d.biznesim = d; S.vaqt.biznesim = Date.now(); S.vaqt.bugun = 0; varaqYop(true); biznesimChiz(d);
+  S.d.biznesim = d; S.xom.biznesim = JSON.stringify(d); S.vaqt.biznesim = Date.now(); S.vaqt.bugun = 0; varaqYop(true); biznesimChiz(d);
 }
 let narxBand = false;
 async function narxSaqla() {
@@ -706,6 +767,7 @@ const AMAL = {
   yubor: (t) => band(t, javobYubor),
   excel: (t) => band(t, async () => { await ol('excel', {}); toast(S.namuna ? 'Pro’da fayl botdagi chatingizga keladi' : 'Fayl botdagi chatingizga yuborildi'); }),
   kalit: (t) => band(t, async () => {
+    navbatOl('karta');
     const k = S.karta, y = (await ol(`mijoz/${k.chat_id}/bot`, { yoniq: !k.bot_yoniq })).yoniq;
     k.bot_yoniq = y; if (S.karta !== k) return;
     t.setAttribute('aria-pressed', String(y)); $('kalit-nom').textContent = kalitMatni(y); titroq('tanlov');
@@ -713,13 +775,12 @@ const AMAL = {
   qulf: (t) => band(t, () => qulfAlmash(t)),
   chat: () => havolaOch(S.karta.havola),
   kop() { S.filtr.kop += 100; royxatChiz(); },
-  kutganlar: () => och('mijozlar', () => { S.filtr = { soz: '', tur: '', kut: true, kop: 100 }; }),
   markaz() { oynaToxta(); if ($('halqa').classList.contains('tanlov')) markazJami(); else soatQoy(S.soat); titroq('tanlov'); },
   oyna() {
     if (oynaSoati) { oynaToxta(); return; }
     // Bo'sh soatlar o'tkazib yuboriladi: kun hikoyasi savollardan iborat.
     const d = S.d.bugun, soatlar = d.soatlar.map((s, i) => (s.soni && i <= d.hozir ? i : -1)).filter((i) => i >= 0);
-    let n = 0; soatQoy(soatlar[0]); qoy($('oyna'), h`${ikon(I.toxta)}To‘xtatish`);
+    let n = 0; soatQoy(soatlar[0]); oynaBelgi(true);
     oynaSoati = setInterval(() => { n += 1; if (n >= soatlar.length) { oynaToxta(); markazJami(); } else soatQoy(soatlar[n]); }, 1700);
   },
 };
@@ -730,7 +791,10 @@ document.addEventListener('click', (e) => {
   else if (m.qayta) { S.vaqt[m.qayta] = 0; yukla(m.qayta); }
   else if (m.mijoz) { titroq(); kartaOch(m.mijoz); }
   else if ('tur' in m) { S.filtr.tur = S.filtr.tur === m.tur ? '' : m.tur; S.filtr.kop = 100; titroq('tanlov'); mijozlarChiz(S.d.mijozlar); }
-  else if ('kut' in m) { S.filtr.kut = !!m.kut; titroq('tanlov'); mijozlarChiz(S.d.mijozlar); }
+  else if (m.kun) {
+    const k = S.d.bugun.kunlar[m.kun]; titroq('tanlov'); $('kun-nom').textContent = `${katta(k.kun)}: ${k.soni} ta javob`;
+    document.querySelectorAll('.kunlar button').forEach((e) => e.classList.toggle('shu', e === t));
+  }
   else if (m.tayyor) { const j = $('javob'); j.value = m.tayyor; j.dispatchEvent(new Event('input', { bubbles: true })); j.focus({ preventScroll: true }); }
   else if (m.eslab) band(t, async () => {
     const k = S.karta, ha = m.eslab === '1';
@@ -750,26 +814,44 @@ document.addEventListener('input', (e) => {
   else if (t.id === 'javob') { S.karta.matn = t.value; if (t.value.trim()) S.qoralama.set(S.karta.chat_id, t.value); else S.qoralama.delete(S.karta.chat_id); boyi(t); asosiyTugma(); }
   else if (t.id === 'dokon-nomi') { S.nom = t.value; $('dokon').textContent = S.nom.trim() || 'Do‘koningiz'; mahalliy('dokon', S.nom); }
   else if (t.dataset.narx) {
-    const i = Number(t.dataset.narx), asl = S.d.biznesim.qatorlar.find((q) => q.i === i).narx;
-    t.value = son(t.value); S.tanlangan = i;
-    if (t.value === son(asl)) delete S.narx[i]; else S.narx[i] = t.value;
-    t.closest('.narx-q').classList.toggle('ozgardi', i in S.narx); misolChiz(); asosiyTugma();
+    const i = Number(t.dataset.narx), m = S.d.biznesim.qatorlar.find((q) => q.i === i);
+    t.value = son(t.value);
+    if (t.value === son(m.narx)) delete S.narx[i]; else S.narx[i] = t.value;
+    const q = t.closest('.narx-q'); q.classList.toggle('ozgardi', i in S.narx); qoy(q.querySelector('.narx-bot'), narxGapi(m)); asosiyTugma();
   }
 });
-/* Halqani barmoq bilan: bosilgan yoki surilgan joyning soati. Tik surish — sahifa aylanadi. */
+/* Quyoshni ushlab surish yoki halqaning istalgan joyiga bosish. Halqaning o'zi tik
+   surishni sahifaga beradi (`pan-y`), quyosh esa yo'q (`touch-action:none`). */
 function halqaBarmoq() {
-  let bosiq = false;
-  const top = (e) => {
-    const s = e.target.closest('.halqa svg'); if (!s) return;
-    const b = s.getBoundingClientRect(), a = Math.atan2(e.clientY - b.top - b.height / 2, e.clientX - b.left - b.width / 2);
-    const soat = Math.floor(((a + Math.PI / 2) / Math.PI * 12 + 24) % 24);
-    if (soat > S.d.bugun.hozir || (soat === S.soat && $('halqa').classList.contains('tanlov'))) return;
-    oynaToxta(); titroq('tanlov'); soatQoy(soat);
+  let f = 0;
+  const soat = (e) => {
+    const b = $('halqa').getBoundingClientRect(), a = Math.atan2(e.clientY - b.top - b.height / 2, e.clientX - b.left - b.width / 2);
+    return ((a - Math.PI / 2) / Math.PI * 12 + 24) % 24;
   };
-  $('s-bugun').addEventListener('pointerdown', (e) => { bosiq = !!e.target.closest('.halqa svg'); });
-  $('s-bugun').addEventListener('pointermove', (e) => { if (bosiq && e.buttons) top(e); });
-  $('s-bugun').addEventListener('click', top);
-  for (const n of ['pointerup', 'pointercancel']) window.addEventListener(n, () => { bosiq = false; });
+  const bugun = $('s-bugun');
+  bugun.addEventListener('click', (e) => {
+    if (!e.target.closest('.halqa svg')) return;
+    const s = Math.floor(soat(e)); if (s > S.d.bugun.hozir) return;
+    oynaToxta(); titroq('tanlov'); soatQoy(s);
+  });
+  bugun.addEventListener('pointerdown', (e) => {
+    const q = e.target.closest('.quyosh'); if (!q) return;
+    oynaToxta(); surish = true; f = $('halqa').classList.contains('tanlov') ? S.soat + 0.5 : S.d.bugun.hozir + 0.5;
+    qism('ushlash', () => q.setPointerCapture(e.pointerId)); $('halqa').classList.add('surish'); titroq();
+  });
+  bugun.addEventListener('pointermove', (e) => {
+    if (!surish) return;
+    const y = soat(e);
+    if (Math.abs(y - f) > 12) return;                       // yarim tundan sakrab, kunning oxiriga o'tib ketmasin
+    f = Math.min(y, S.d.bugun.hozir + 0.99); milQoy(f);
+    const s = Math.floor(f);
+    if (s !== S.soat || !$('halqa').classList.contains('tanlov')) { titroq('tanlov'); soatQoy(s); }
+  });
+  for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => {
+    if (!surish) return;
+    surish = false; const g = $('halqa'); if (!g) return;
+    g.classList.remove('surish'); if (g.classList.contains('tanlov')) milQoy(S.soat + 0.5);
+  });
 }
 /* Pastga tortib yangilash — «Biznesim» da YO'Q (yozilgan narx o'chardi). */
 function tortish() {
@@ -778,7 +860,7 @@ function tortish() {
   const joyiga = () => { w.style.transition = p.style.transition = 'transform .3s, opacity .3s'; w.style.transform = p.style.transform = ''; p.style.opacity = '0'; p.classList.remove('aylanadi'); setTimeout(() => { w.style.transition = p.style.transition = ''; }, 320); };
   w.addEventListener('touchstart', (e) => {
     y0 = null;
-    if (ish || S.tab === 'biznesim' || e.touches.length !== 1 || scrollY > 0 || e.target.closest('input')) return;
+    if (ish || S.tab === 'biznesim' || e.touches.length !== 1 || scrollY > 0 || e.target.closest('input,.quyosh')) return;
     y0 = e.touches[0].clientY; d = 0; faol = oshdi = false;
   }, { passive: true });
   w.addEventListener('touchmove', (e) => {
@@ -805,12 +887,10 @@ const CHIZ = { bugun: bugunChiz, mijozlar: mijozlarChiz, biznesim: biznesimChiz 
 async function boshla() {
   // Pro tugab qolsa ochiq suhbat namuna ustida osilib turmasin.
   S.ozgardi = false; varaqYop(true); korsat('yuklash');
-  S.namuna = false; Object.assign(S, { d: {}, vaqt: {}, joy: {}, narx: {}, karta: null }); S.qoralama.clear();
+  S.namuna = S.kirdi = false; Object.assign(S, { d: {}, xom: {}, vaqt: {}, joy: {}, narx: {}, karta: null }); S.qoralama.clear();
   for (const k of Object.keys(NOMLAR)) { navbatOl(k); qoy($('s-' + k), h``); $('s-' + k).hidden = k !== 'bugun'; }
   try { S.men = await ol('men'); } catch (e) { if (!e.jim) darvoza('Ochilmadi', e.message, 'Qayta urinish', boshla); return; }
   S.namuna = !S.men.pro || !S.men.ulangan; S.tab = 'bugun';
-  $('belgi').hidden = !S.namuna;
-  if (S.namuna) qoy($('belgi'), h`<span>Bu namuna. Do‘kon va raqamlar o‘ylab topilgan.</span><button type="button" class="btn primary sm" data-amal="${S.men.pro ? 'ulash' : 'pro'}">${S.men.pro ? 'Ulash' : 'Pro olish'}</button>`);
   korsat('ilova'); holatChiz(); navChiz(); asosiyTugma(); orqaTugma(); scrollTo(0, 0);
   yukla('bugun');
 }
@@ -839,7 +919,7 @@ if (tg) {
 if (window.visualViewport) for (const n of ['resize', 'scroll']) visualViewport.addEventListener(n, olcham);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { oynaToxta(); chetda = chetda || Date.now(); } else qaytdi(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') varaqYop(); });
-document.addEventListener('focusin', (e) => { if (e.target.dataset && e.target.dataset.narx) { S.tanlangan = Number(e.target.dataset.narx); misolChiz(); } });
+setInterval(jonliYangila, 20000);
 addEventListener('scroll', () => requestAnimationFrame(tepaHolati), { passive: true });
 $('parda').addEventListener('click', () => varaqYop());
 $('toast-bekor').addEventListener('click', () => { const f = bekorFn; toastYop(); if (f) f(); });

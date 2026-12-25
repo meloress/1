@@ -399,6 +399,8 @@ Some are structural guards rather than feature tests, and they earn their keep o
   back; a price edit changes only the number and a stale `versiya` writes nothing, nor does a
   second window saving at the same instant. A NUL, a lone surrogate or a huge `id` is 400
   **before** anything is sent. Check 10 allows exactly one `innerHTML` in `biznes.js`.
+  It also computes the contrast of white text on every `--osmon-*` sky colour (4.5:1), the only
+  place `biznes.css` may hold a hex; check 1 keeps «Kurs to'lovi 500 000 so'm» a product.
 - `test_web_biznes.py` — Odamlar → **Biznes** and the «Biznes» block in the profile
   (2026-12-17). Offline. Check 1 is the state table: the panel may say «Ishlayapti» only
   when the bot would really answer (Pro, a live connection, `can_reply` outside `kuzatuv`,

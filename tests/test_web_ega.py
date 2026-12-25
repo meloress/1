@@ -66,6 +66,10 @@ def sof_funksiyalar():
     # Ikki narxli qator, telefon va yil mahsulot EMAS: taxmin bilan narx almashmasin.
     assert [q[i]["tur"] for i in (4, 5, 7)] == ["boshqa"] * 3, [q[i] for i in (4, 5, 7)]
     assert q[0]["kalit"] == "nomi" and q[6]["kalit"] == "vaqt" and q[10]["tur"] == "fakt"
+    # To'lov usuli — ma'lumot, lekin narxi bor qator mahsulotligicha qoladi.
+    t = ega.bilim_qatorla("To'lov naqd yoki karta orqali\nKurs to'lovi 500 000 so'm\nTo'lov: karta")
+    assert [d["tur"] for d in t] == ["malumot", "mahsulot", "malumot"] and t[0]["kalit"] == "tolov", t
+    assert (t[2]["prefiks"], t[2]["qiymat"]) == ("To'lov: ", "karta"), t
     assert ega.ish_soati(BILIM) == "09:00-20:00"
     assert ega.ish_soati("2019-yildan ishlaymiz") is None
     print("[1] matn qatorlari: mahsulot, ma'lumot, eslab qolingan javob — OK")
@@ -193,7 +197,9 @@ async def api():
         st, m = await q(PRO, "mijoz/11")
         assert st == 200 and m["ism"] == "Dilnoza" and m["savol"]["id"] == 7 and m["yozsa_boladi"]
         # Instagram raqami 17 xonali: JS sonida buziladi, shuning uchun satr.
-        assert (await q(PRO, "mijozlar"))[1]["mijozlar"][0]["chat_id"] == "11"
+        r = (await q(PRO, "mijozlar"))[1]["mijozlar"][0]
+        assert r["chat_id"] == "11" and r["savol"] == "44 razmeri bormi?", r
+        assert re.fullmatch(r"\d\d:\d\d", m["suhbat"][0]["soat"]), m["suhbat"]
         assert (await q(PRO, "mijoz/11/bot", {"yoniq": False}))[0] == 200 and ochirildi == [(PRO, 11, True)]
         assert (await q(PRO, "mijoz/11/bot", {"yoniq": "yo'q"}))[0] == 400
         print("[6] begona mijoz 404, hech narsa yuborilmaydi va yozilmaydi — OK")
@@ -255,8 +261,19 @@ def manba():
         assert xom not in js, xom
     # Panel dizayni ustida: qotirilgan rang bittasi ham tungi yoki kunduzgi temani buzadi.
     with open(os.path.join(os.path.dirname(web.__file__), "static", "biznes.css"), encoding="utf-8") as f:
-        ranglar = re.findall(r"#[0-9a-fA-F]{3,8}\b", css_kod(f.read()))
+        css = css_kod(f.read())
+    # Istisno bitta — osmon: kechasi oq temada ham qorong'i. Uning rangi faqat `--osmon-*` da.
+    osmon = dict(re.findall(r"--osmon-([\w-]+):(#[0-9A-Fa-f]{6})", css))
+    ranglar = re.findall(r"#[0-9a-fA-F]{3,8}\b", re.sub(r"--osmon-[\w-]+:#[0-9A-Fa-f]{6}", "", css))
     ranglar = [r for r in ranglar if not r.startswith("#grad")]
+    def yorqin(h):
+        k = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        k = [c / 12.92 if c <= .03928 else ((c + .055) / 1.055) ** 2.4 for c in k]
+        return .2126 * k[0] + .7152 * k[1] + .0722 * k[2]
+    for p in ("tun", "tong", "kun", "shom"):
+        for nom in (p, p + "-2"):
+            kontrast = 1.05 / (yorqin(osmon[nom]) + .05)
+            assert kontrast >= 4.5, (nom, osmon[nom], round(kontrast, 2))
     assert not ranglar, ranglar
     print("[10] API'da SQL yo'q, mijoz matni sahifaga ekranlanib tushadi — OK")
 

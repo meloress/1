@@ -3,9 +3,28 @@
    bu yerda faqat ilovaning o'z qismlari. Qoida o'sha: qotirilgan `#` rang yo'q.
    Karkas sinflari `b-` bilan: panelnikilari (.topbar, .tabbar) 900px dan
    keng ekranda kompyuter maketiga o'tadi, ilova esa doim bitta ustun. */
+/* Osmon ranglari — temadan QAT'I NAZAR bir xil (yarim tunda ham, oq temada ham tun
+   qorong'i), shuning uchun faqat ular shu yerda. Ustidagi yozuv oq: har pastki
+   rangda kontrast 4.5:1 dan yuqori (`test_web_ega.py` 10). */
+:root{
+  --osmon-tun:#0C0A24;--osmon-tun-2:#33267A;
+  --osmon-tong:#2C2470;--osmon-tong-2:#A8446F;
+  --osmon-kun:#124C9E;--osmon-kun-2:#2468B4;
+  --osmon-shom:#2E1A66;--osmon-shom-2:#A8462F;
+  --osmon-yozuv:#FFFFFF;--osmon-qora:#15131F;
+  --osmon-quyosh:#FFD45E;--osmon-oy:#ECE9FF;--osmon-ochiq:#5BF0BC;--osmon-uzat:#FFC466;
+}
+/* Ro'yxatga olingan o'zgaruvchi gradient ichida ham silliq o'tadi; eski brauzerda shunchaki almashadi. */
+@property --o1{syntax:"<color>";inherits:false;initial-value:transparent}
+@property --o2{syntax:"<color>";inherits:false;initial-value:transparent}
+[data-payt]{--o1:var(--osmon-tun);--o2:var(--osmon-tun-2);transition:--o1 .9s,--o2 .9s}
+[data-payt="tong"]{--o1:var(--osmon-tong);--o2:var(--osmon-tong-2)}
+[data-payt="kun"]{--o1:var(--osmon-kun);--o2:var(--osmon-kun-2)}
+[data-payt="shom"]{--o1:var(--osmon-shom);--o2:var(--osmon-shom-2)}
+
 #ilova{min-height:var(--vh);display:flex;flex-direction:column}
-main{flex:1;width:100%;max-width:620px;margin:0 auto;
-  padding:var(--s-3) var(--s-4) calc(var(--nav-h) + var(--past) + var(--s-5))}
+main{--chet:var(--s-4);flex:1;width:100%;max-width:620px;margin:0 auto;
+  padding:var(--s-3) var(--chet) calc(var(--nav-h) + var(--past) + 34px)}
 main > section{display:flex;flex-direction:column;gap:var(--s-3)}
 main > section > *{min-width:0}
 h1,h2,h3,p{margin:0}
@@ -29,80 +48,122 @@ h1,h2,h3,p{margin:0}
   text-overflow:ellipsis;opacity:0;transition:opacity .2s}
 .b-tepa.ixcham{border-bottom-color:var(--line)}
 .b-tepa.ixcham > b{opacity:1}
+.b-tepa[data-payt]{background:var(--o1);border-color:transparent;color:var(--osmon-yozuv)}
+.b-tepa[data-payt] span.holat{color:inherit}
+.b-tepa[data-payt] span.holat i{background:var(--osmon-ochiq)}
 .b-tepa .holat{font-size:var(--f-s);color:var(--ink-2);min-height:28px}
 .b-tepa button.holat{padding:0 10px;border-radius:var(--r-full);background:var(--warn-yuza);color:var(--ink)}
-.b-belgi{display:flex;align-items:center;gap:var(--s-3);padding:9px var(--s-4);background:var(--pro-yuza);
-  color:var(--ink);font-size:var(--f-m);border-bottom:1px solid var(--line)}
-.b-belgi span{flex:1;line-height:1.35}
+#holat{display:flex;align-items:center;gap:var(--s-3)}
+.b-tepa .btn{min-height:36px;position:relative}
+.b-tepa .btn::before{content:"";position:absolute;inset:-6px}
 .b-katta h1{font-size:30px;font-weight:700;letter-spacing:-.025em;line-height:1.15;overflow-wrap:anywhere}
 .b-katta p{margin-top:3px;font-size:var(--f-m);color:var(--ink-3)}
 .b-katta{display:flex;align-items:flex-end;gap:var(--s-3)}
 .b-katta > div{flex:1;min-width:0}
 
 /* ── Pastki bo'limlar ── */
-.b-tab{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-content:center;
-  background:var(--deep);border-top:1px solid var(--line);padding:6px 6px calc(6px + var(--past));
-  view-transition-name:tab}
-.b-tab button{flex:1;max-width:200px;display:flex;flex-direction:column;align-items:center;gap:3px;
-  padding:4px 2px;min-height:46px;color:var(--ink-3);font-size:var(--f-xs);position:relative}
+.b-tab{--n:0;position:fixed;left:50%;bottom:calc(var(--past) + 10px);z-index:30;transform:translateX(-50%);
+  width:min(100% - 32px,420px);display:flex;padding:5px;border-radius:22px;background:var(--deep);
+  border:1px solid var(--line);box-shadow:var(--soya);view-transition-name:tab}
+@supports (color:color-mix(in srgb,red,blue)){.b-tab{background:color-mix(in srgb,var(--deep) 82%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6)}}
+.b-tab::before{content:"";position:absolute;top:5px;bottom:5px;left:5px;width:calc((100% - 10px) / 3);border-radius:17px;
+  background:var(--tanlangan);transform:translateX(calc(var(--n) * 100%));transition:transform .38s cubic-bezier(.3,1.3,.5,1)}
+.b-tab button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  padding:3px 2px;min-height:48px;color:var(--ink-3);font-size:var(--f-xs);position:relative}
 .b-tab button[aria-current="page"]{color:var(--ink);font-weight:600}
 .b-tab .ikon{width:21px;height:21px;color:inherit}
 .b-tab button[aria-current="page"] .ikon{stroke:url(#gradStroke)}
-.b-tab .soni{position:absolute;top:0;left:calc(50% + 6px);min-width:17px;height:17px;padding:0 5px;border-radius:var(--r-full);
+.b-tab .soni{position:absolute;top:4px;left:calc(50% + 7px);min-width:17px;height:17px;padding:0 5px;border-radius:var(--r-full);
   background:var(--bad);color:var(--ink-teskari);font-size:var(--f-xs);font-weight:700;line-height:17px;text-align:center}
 
-/* ── 24 soatlik halqa ── */
-.halqa-karta{background:radial-gradient(circle at 50% 168px,var(--pro-yuza),transparent 190px),var(--panel);
-  padding:var(--s-3) var(--s-4) var(--s-4)}
-.halqa{position:relative;width:min(100%,336px);margin:0 auto}
+/* ── Osmon ── */
+.osmon{position:relative;margin:calc(-1px - var(--s-3)) calc(-1 * var(--chet)) 0;padding:var(--s-2) var(--chet) var(--s-5);
+  border-radius:0 0 28px 28px;background:linear-gradient(var(--o1),var(--o2));color:var(--osmon-yozuv);overflow:hidden}
+.osmon > *{position:relative}
+.osmon::before{content:"";position:absolute;inset:0;opacity:0;transition:opacity .9s;pointer-events:none;
+  background-image:radial-gradient(1.4px 1.4px at 22px 96px,white,transparent),radial-gradient(1px 1px at 78px 34px,white,transparent),
+    radial-gradient(1.6px 1.6px at 146px 142px,white,transparent),radial-gradient(1px 1px at 112px 204px,white,transparent),
+    radial-gradient(1.2px 1.2px at 186px 62px,white,transparent),radial-gradient(1px 1px at 40px 178px,white,transparent);
+  background-size:205px 228px}
+.osmon[data-payt="tun"]::before{opacity:.8}
+.osmon[data-payt="tong"]::before,.osmon[data-payt="shom"]::before{opacity:.22}
+.osmon .b-katta p,.osmon .izoh,.lahza-bosh p{color:var(--osmon-yozuv)}
+.kutgan{display:flex;align-items:center;gap:var(--s-3);width:100%;min-height:60px;margin-top:var(--s-3);padding:9px 14px;text-align:left;
+  border-radius:var(--r-l);background:var(--panel);color:var(--ink);box-shadow:var(--soya)}
+.kutgan:active,.keyingi:active{transform:scale(.985)}
+.kutgan .avlar{display:flex;flex:none}
+.kutgan .av + .av{margin-left:-13px}
+.kutgan .av{box-shadow:0 0 0 2px var(--panel)}
+.kutgan .t,.keyingi .t{flex:1;min-width:0}
+.kutgan .t b{display:block;font-size:var(--f-l);font-weight:600;line-height:1.3}
+.kutgan .t span{display:block;font-size:var(--f-m);color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.halqa{position:relative;width:min(100%,304px);margin:2px auto 0}
 .halqa svg{display:block;width:100%;height:auto;overflow:visible;touch-action:pan-y;cursor:pointer;
   -webkit-user-select:none;user-select:none}
-.halqa .ust{fill:none;stroke:url(#halqaG);stroke-width:8;stroke-linecap:round;transition:opacity .2s;
-  stroke-dasharray:1;animation:osadi .7s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i) * 22ms)}
+.halqa .ust{fill:none;stroke:var(--osmon-yozuv);stroke-width:9;stroke-linecap:round;transition:opacity .2s;stroke-dasharray:1}
+.halqa.kir .ust{animation:osadi .6s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i) * 40ms)}
 @keyframes osadi{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
-.halqa .ust.jim{stroke:var(--line);stroke-width:5}
-.halqa .ust.kel{stroke:var(--line-soft);stroke-width:4}
-.halqa .ust.uzat{stroke:var(--warn)}
-.halqa .ish{fill:none;stroke:var(--line);stroke-width:2.5}
-.halqa .ish.ochiq{stroke:var(--ok)}
-/* «Hozir» — kun yoyi USTIDA, soat milining uchi kabi. */
-.halqa .hozir{fill:var(--ink);stroke:var(--panel);stroke-width:3}
-.halqa text{fill:var(--ink-3);font-size:11px;font-variant-numeric:tabular-nums;text-anchor:middle}
-.halqa.tanlov .ust{opacity:.32}
+.halqa .ust.jim{opacity:.4;stroke-width:5}
+.halqa .ust.kel{opacity:.16;stroke-width:4}
+.halqa .ust.uzat{stroke:var(--osmon-uzat)}
+.halqa .ish{fill:none;stroke:var(--osmon-yozuv);stroke-opacity:.28;stroke-width:2.5}
+.halqa .ish.ochiq{stroke:var(--osmon-ochiq);stroke-opacity:1}
+.halqa text{fill:var(--osmon-yozuv);font-size:11px;font-variant-numeric:tabular-nums;text-anchor:middle}
+.halqa.tanlov .ust{opacity:.34}
+.halqa.tanlov .ust.kel{opacity:.16}
 .halqa.tanlov .ust.shu{opacity:1}
-.halqa .ust.shu.jim{stroke:var(--ink-3)}
 .halqa input{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}
-.halqa input:focus-visible ~ .markaz{outline:2px solid var(--azure);outline-offset:2px}
-.markaz{position:absolute;left:50%;top:50%;width:124px;height:124px;margin:-62px 0 0 -62px;border-radius:50%;
+.halqa input:focus-visible ~ .markaz{outline:2px solid var(--osmon-yozuv);outline-offset:2px}
+/* Burilish — yoy bo'ylab yurish: `transform` ro'yxati bir xil, brauzer burchakni o'zi hisoblaydi. */
+.mil{position:absolute;inset:0;pointer-events:none;transition:transform 1.1s cubic-bezier(.3,.7,.2,1)}
+.halqa.surish .mil,.halqa.surish .quyosh{transition:none}
+.quyosh{position:absolute;left:50%;top:19.375%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;pointer-events:auto;
+  touch-action:none;cursor:grab;transition:transform 1.1s cubic-bezier(.3,.7,.2,1)}
+.quyosh::before{content:"";position:absolute;inset:12px;border-radius:50%;background:var(--osmon-quyosh);
+  box-shadow:0 0 0 5px rgba(255,212,94,.24),0 0 46px 16px rgba(255,196,80,.5);transition:background .9s,box-shadow .9s,transform .2s}
+.halqa.surish .quyosh::before{transform:scale(1.2)}
+[data-payt="tun"] .quyosh::before{background:var(--osmon-oy);box-shadow:inset -7px -3px 0 rgba(120,108,190,.55),0 0 0 5px rgba(236,233,255,.14),0 0 40px 10px rgba(180,170,255,.4)}
+.markaz{position:absolute;left:50%;top:50%;width:116px;height:116px;margin:-58px 0 0 -58px;border-radius:50%;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
 .markaz b{font-size:46px;font-weight:700;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums}
 .markaz b.uzun{font-size:34px}
-.markaz span{font-size:var(--f-s);color:var(--ink-3)}
-.kalitcha{display:flex;justify-content:center;gap:var(--s-4);font-size:var(--f-s);color:var(--ink-3);margin-top:2px;flex-wrap:wrap}
-.kalitcha i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle;background:var(--ok)}
-.kalitcha i.uz{background:var(--warn);height:8px;width:8px;border-radius:50%}
+.markaz span{font-size:var(--f-s)}
+.halqa-bosh{width:61%;max-width:201px;aspect-ratio:1;margin:56px auto 200px;border-radius:50%;border:2.5px solid rgba(255,255,255,.28)}
+.kalitcha{display:flex;justify-content:center;gap:var(--s-4);font-size:var(--f-s);margin-top:-2px;flex-wrap:wrap}
+.kalitcha i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle;background:var(--osmon-ochiq)}
+.kalitcha i.uz{background:var(--osmon-uzat);height:8px;width:8px;border-radius:50%}
 
-.lahza{margin-top:var(--s-3);padding-top:var(--s-3);border-top:1px solid var(--line-soft)}
+.lahza{margin-top:var(--s-3)}
 /* Soat almashganda kartochka sakramasin: savol-javob uchun joy doim bor. */
 .lahza .gaplar{min-height:112px}
 .lahza .gaplar.bosh{min-height:0}
 .lahza-bosh{display:flex;align-items:center;gap:var(--s-3);margin-bottom:var(--s-2)}
-.lahza-bosh p{flex:1;font-size:var(--f-m);color:var(--ink-2);line-height:1.35}
-.lahza-bosh p b{color:var(--ink);font-variant-numeric:tabular-nums}
+.lahza-bosh p{flex:1;font-size:var(--f-m);line-height:1.35}
+.lahza-bosh p b{font-variant-numeric:tabular-nums}
+.osmon .btn{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3);color:inherit}
+.osmon .btn.oyna{width:48px;height:48px;padding:0;border-radius:50%;flex:none;align-self:center}
+.osmon .btn .ikon{color:inherit;width:20px;height:20px;stroke-width:2}
+.osmon .gap{background:rgba(255,255,255,.14);box-shadow:none}
+.osmon .gap small{color:inherit}
+.osmon .gap.bot{background:var(--osmon-yozuv);color:var(--osmon-qora)}
+.osmon .gap.uzat{background:var(--osmon-uzat)}
 .gaplar{display:flex;flex-direction:column;gap:7px}
 .gap{max-width:86%;padding:9px 13px;border-radius:16px 16px 16px 5px;background:var(--panel-2);font-size:var(--f-l);
   line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap;align-self:flex-start;box-shadow:inset 0 0 0 1px var(--line)}
 .gap.bot{align-self:flex-end;border-radius:16px 16px 5px 16px;background:var(--pro-yuza);box-shadow:none}
 .gap.uzat{background:var(--warn-yuza)}
 .gap small{display:block;font-size:var(--f-xs);color:var(--ink-3);font-weight:600}
+.gap time{float:right;margin:5px 0 0 10px;font-size:var(--f-xs);line-height:1.4;color:var(--ink-3);font-variant-numeric:tabular-nums}
 .gap.yangi{animation:rise .25s ease-out}
 
 /* ── Raqamlar ── */
 .b-son{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-3)}
 .b-son .card b{display:block;font-size:var(--f-3xl);font-weight:700;letter-spacing:-.03em;line-height:1.1;font-variant-numeric:tabular-nums}
 .b-son .card p{font-size:var(--f-s);color:var(--ink-3);margin-top:4px;line-height:1.35}
-.kunlar{display:flex;align-items:flex-end;gap:4px;height:76px;margin-top:var(--s-3)}
-.kunlar i{flex:1;min-width:0;border-radius:5px;background:linear-gradient(var(--violet),var(--azure))}
+.kunlar{display:flex;align-items:flex-end;height:84px;margin:var(--s-3) -2px 0}
+.kunlar button{flex:1;min-width:0;height:100%;padding:0 2px;display:flex;align-items:flex-end}
+.kunlar i{width:100%;border-radius:5px;background:linear-gradient(var(--violet),var(--azure));transition:opacity .2s}
+.kunlar:has(.shu) button:not(.shu) i{opacity:.35}
 .kunlar i.jim{background:var(--panel-2)}
 /* Bugun hali tugamagan: to'la ustun ertalab «qulash» bo'lib ko'rinardi. */
 .kunlar i.bugun{background:none;border:1.5px dashed var(--azure)}
@@ -111,21 +172,36 @@ h1,h2,h3,p{margin:0}
 /* ── Qatorlar ── */
 button.row{width:100%;text-align:left;flex-wrap:nowrap;min-height:58px}
 .rows .row:last-child{padding-bottom:2px}
-.person .av{width:38px;height:38px;border-radius:12px;font-size:var(--f-l)}
+.av{position:relative;display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;font-size:var(--f-l);font-weight:600}
+.person .av{width:40px;height:40px;border-radius:50%;font-size:var(--f-l);border:0}
+/* Yuza shaffof: kutayotganlar ustma-ust turganda ostidagisi ko'rinmasin. */
+.av.r0{background:linear-gradient(var(--pro-yuza),var(--pro-yuza)),var(--panel);color:var(--pro-ink)}
+.av.r1{background:linear-gradient(var(--ok-yuza),var(--ok-yuza)),var(--panel);color:var(--ok)}
+.av.r2{background:linear-gradient(var(--warn-yuza),var(--warn-yuza)),var(--panel);color:var(--warn)}
+.av.r3{background:linear-gradient(var(--bad-yuza),var(--bad-yuza)),var(--panel);color:var(--bad)}
+.av.r4{background:var(--tanlangan),var(--panel);color:var(--azure)}
+.av.kut::after{content:"";position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;background:var(--warn);border:2px solid var(--panel)}
 .person b{font-size:var(--f-l);color:var(--ink)}
 .person .t span{font-size:var(--f-s);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .person.ikki .t span{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .row > small{flex:none;font-size:var(--f-s);color:var(--ink-3);font-variant-numeric:tabular-nums}
 .row .ikon{flex:none}
 .kun-bosh{font-size:var(--f-s);letter-spacing:0;text-transform:none}
-.talab{display:flex;flex-direction:column;gap:2px}
-.talab .bar{width:100%;text-align:left;min-height:38px;border-radius:var(--r-s);grid-template-columns:minmax(92px,38%) 1fr 34px}
-.talab .bar[aria-pressed="true"]{color:var(--ink);font-weight:600}
-.talab.tanlov .bar[aria-pressed="false"]{opacity:.45}
+h2.kichik{font-size:var(--f-m);color:var(--ink-3);font-weight:500;margin:2px 0 var(--s-2)}
+/* Talab — to'lib turgan idishlar: balandlik savollar soni, bosilsa ro'yxat shunga saralanadi. */
+.talab{display:flex;gap:var(--s-2);overflow-x:auto;scrollbar-width:none;margin:0 calc(-1 * var(--chet));padding:0 var(--chet);scroll-snap-type:x proximity;scroll-padding:var(--chet)}
+.talab::-webkit-scrollbar{display:none}
+.talab button{position:relative;flex:1 0 100px;height:92px;padding:10px 12px;overflow:hidden;text-align:left;display:flex;flex-direction:column;
+  justify-content:space-between;border-radius:var(--r-l);background:var(--panel);border:1px solid var(--line);scroll-snap-align:start}
+.talab i{position:absolute;left:0;right:0;bottom:0;background:var(--pro-yuza)}
+.talab b{position:relative;font-size:var(--f-2xl);font-weight:700;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.talab span{position:relative;font-size:var(--f-m);line-height:1.25;color:var(--ink-2);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.talab button[aria-pressed="true"]{border-color:var(--violet);box-shadow:inset 0 0 0 1px var(--violet)}
+.talab button[aria-pressed="true"] span{color:var(--ink);font-weight:600}
 .b-qidir{min-height:46px}
 
 /* ── Biznesim ── */
-.narx-q{display:flex;align-items:center;gap:var(--s-3);padding:9px 0;border-top:1px solid var(--line-soft);min-width:0}
+.narx-q{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3);padding:9px 0;border-top:1px solid var(--line-soft);min-width:0}
 .narx-q:first-child{border-top:0}
 .narx-q > button{flex:1;min-width:0;text-align:left;min-height:44px;padding:0}
 .narx-q > button b{display:block;font-size:var(--f-l);font-weight:500;overflow-wrap:anywhere}
@@ -136,12 +212,19 @@ button.row{width:100%;text-align:left;flex-wrap:nowrap;min-height:58px}
 .narx-q.ozgardi label{border-color:var(--warn);background:var(--warn-yuza)}
 .narx-q input{width:92px;border:0;outline:0;background:none;color:var(--ink);text-align:right;padding:11px 0;
   font-weight:600;font-variant-numeric:tabular-nums}
-.q-nom{flex:none;width:88px;font-size:var(--f-m);color:var(--ink-3)}
+.narx-bot{display:none;flex-basis:100%;padding:9px 12px;border-radius:var(--r-m);background:var(--pro-yuza);font-size:var(--f-m);line-height:1.4;color:var(--ink-2);overflow-wrap:anywhere}
+.narx-bot b{color:var(--ink)}
+.ozgardi .narx-bot{display:block;animation:rise .2s ease-out}
+.bilim{display:flex;gap:5px;margin:10px 0 var(--s-2)}
+.bilim i{flex:1;height:6px;border-radius:3px;background:var(--panel-2)}
+.bilim i.bor{background:var(--ok)}
+.q-bel{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:1.5px dashed var(--violet);color:var(--violet)}
+.q-bel.bor{border:0;background:var(--ok-yuza);color:var(--ok)}
+.q-bel .ikon{color:inherit;width:15px;height:15px;stroke-width:2.2}
 .q-mat{flex:1;min-width:0;font-size:var(--f-l);overflow-wrap:anywhere}
-.q-mat small{display:block;font-size:var(--f-s);color:var(--ink-3)}
+.q-mat small{display:block;font-size:var(--f-s);font-weight:400;color:var(--ink-3)}
 .q-mat.yoz{color:var(--azure);font-weight:600}
 .misol{background:radial-gradient(circle at 100% 0,var(--pro-yuza),transparent 70%),var(--panel)}
-.misol .gaplar{margin-top:var(--s-2)}
 
 /* ── Varaq (pastdan chiqadigan oyna) ── */
 html.varaqli{overflow:hidden}
@@ -170,6 +253,11 @@ html.varaqli{overflow:hidden}
   display:flex;flex-direction:column;gap:var(--s-2)}
 .v-savol{padding:10px 13px;border-radius:var(--r-m);background:var(--warn-yuza);font-size:var(--f-m);line-height:1.4;overflow-wrap:anywhere}
 .v-savol b{display:block;font-size:var(--f-l)}
+.keyingi{display:flex;align-items:center;gap:var(--s-3);width:100%;padding:9px 13px;text-align:left;border-radius:var(--r-l);background:var(--tanlangan);animation:rise .25s ease-out}
+.keyingi small{display:block;font-size:var(--f-s);color:var(--ink-2)}
+.keyingi b{display:block;font-size:var(--f-l);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hammasi{display:flex;align-items:center;gap:7px;color:var(--ok);font-size:var(--f-m);font-weight:600}
+.hammasi .ikon{color:inherit;stroke-width:2.2}
 .v-tayyor{display:flex;flex-direction:column;gap:6px;max-height:26vh;overflow-y:auto}
 .v-tayyor button{padding:10px 13px;border-radius:var(--r-m);border:1px solid var(--line);background:var(--panel-2);
   text-align:left;font-size:var(--f-m);line-height:1.4;overflow-wrap:anywhere}
@@ -190,7 +278,6 @@ html.varaqli{overflow:hidden}
 .b-ptr.aylanadi i{animation:aylan .7s linear infinite}
 
 @media (max-width:370px){
-  main{padding-left:var(--s-3);padding-right:var(--s-3)}
+  main{--chet:var(--s-3)}
   .narx-q input{width:80px}
-  .q-nom{width:76px}
 }

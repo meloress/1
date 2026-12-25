@@ -571,6 +571,16 @@ ilova tekshiruvi va ochish tugmasi bor. Hammaga ochish — egasi aytganda `True`
 - **Yuz/barmoq qulfi** ixtiyoriy (Biznesim → «Shu telefon»), kalit `biznes_qulf` CloudStorage'da.
   ⛔️ Biometriya telefonda o'chirilsa ham qulf ochilmaydi, aks holda aylanib o'tish yo'li shu
   bo'lardi. 60 soniyadan uzoq chetda tursa qayta so'raydi.
+- **Osmon** (2026-12-25, `biznes.js` `milQoy`, `payt`): bosh ekran — 24 soatlik aylana, 12 tepada,
+  00 pastda; quyosh (kechasi oy) surilsa osmon rangi ham almashadi. Ranglari `--osmon-*`, temaga
+  bog'liq emas; oq yozuv bilan kontrasti testda hisoblanadi. Yarim tundan orqaga surib bo'lmaydi.
+- **Jonli yangilanish** 20 soniyada bir (`jonliYangila`), faqat ilova ko'rinib turganda. ⛔️ Odam
+  yozayotgan, quyoshni surayotgan yoki soat tanlagan bo'lsa tegilmaydi (klaviatura yopilardi);
+  javob o'zgarmagan bo'lsa qayta chizilmaydi (`S.xom`), fondagi xato jim o'tadi.
+- **Navbat bilan javob**: javob ketgach varaqda «Keyingi savol» chiqadi. Kutayotganlar ro'yxati
+  bitta joydan (`kutganlar()`) — «Bugun» va «Mijozlar» javobidan yangirog'i.
+- «Mijozlar ko'p so'raydi»: beshta savoldan qaysisiga bot javob bilmasligi ko'rinadi. To'lov
+  qatori mahsulotdan KEYIN tekshiriladi: «Kurs to'lovi 500 000 so'm» — narx.
 - «Biznesim» o'zi yangilanmaydi va u yerda tortib yangilash yo'q: yozilayotgan narx o'chardi.
 - Excel ilovada yuklanmaydi, botdagi «💼 Biznes» mavzusiga fayl bo'lib keladi.
 

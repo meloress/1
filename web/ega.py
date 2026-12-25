@@ -56,6 +56,7 @@ _MALUMOT = (
         r"|(?:ishlaymiz|ochiq).*\d[:.]\d{2}", re.I)),
 )
 _SOAT_RE = re.compile(r"(\d{1,2})(?:[:.](\d{2}))?\s*(?:[-–—]|dan)\s*(\d{1,2})(?:[:.](\d{2}))?")
+_TOLOV_RE = re.compile(r"to[ʻʼ’‘`']?lov|\bnaqd|оплат", re.I)
 _FAKT_RE = re.compile(r"^-\s*«(?P<savol>.*)»\s*→\s*(?P<javob>.*)$")
 _PREFIKS_RE = re.compile(r"^([^\d:]{2,28}:\s*)(.+)$")
 
@@ -127,6 +128,10 @@ def bilim_qatorla(bilim: str) -> List[Dict[str, Any]]:
             d["prefiks"], d["qiymat"] = (p[1], p[2]) if p else ("", q)
         elif m := mahsulot(q):
             d.update(tur="mahsulot", **m)
+        elif _TOLOV_RE.search(q):       # mahsulotdan KEYIN: «Kurs to'lovi 500 000 so'm» — narx
+            p = _PREFIKS_RE.match(q)
+            d.update(tur="malumot", kalit="tolov", nom="To'lov",
+                     prefiks=p[1] if p else "", qiymat=p[2] if p else q)
         else:
             d["tur"] = "boshqa"
         natija.append(d)
@@ -389,7 +394,7 @@ async def mijozlar(request: web.Request):
     egasi, hozir = request["user_id"], biznes_module._hozir()
     qatorlar = await database_module.biznes_mijozlar(egasi)
     bilim = await database_module.biznes_bilim_ol(egasi)
-    kutadi = {k["chat_id"] for k in await database_module.biznes_ilova_kutayotgan(egasi)}
+    kutadi = {k["chat_id"]: _savol(k["mijoz_matni"]) for k in await database_module.biznes_ilova_kutayotgan(egasi)}
     yangi = [m for m in qatorlar if m["oxirgi"] and hozir - m["oxirgi"] < timedelta(days=PUFAK_KUN)]
     pufaklar, kimda = talab([d["nom"] for d in bilim_qatorla(bilim) if d["tur"] == "mahsulot"], yangi)
     # Kutayotganlar tepada; `sorted` barqaror, qolgani bazadagi tartibda (yangisi oldin).
@@ -399,7 +404,7 @@ async def mijozlar(request: web.Request):
         "chat_id": str(m["chat_id"]), "ism": biznes_module._mijoz_nomi(m),
         "tel": m.get("telefon") or "", "qiziqish": m.get("qiziqish") or "",
         "vaqt": vaqt_yozuvi(m["oxirgi"], hozir), "kut": m["chat_id"] in kutadi,
-        "tur": kimda.get(m["chat_id"], "")} for m in qatorlar]})
+        "savol": kutadi.get(m["chat_id"], ""), "tur": kimda.get(m["chat_id"], "")} for m in qatorlar]})
 
 
 async def _mijoz(request: web.Request) -> Optional[Dict[str, Any]]:
@@ -463,7 +468,8 @@ async def mijoz(request: web.Request):
         "bot_yoniq": (not holat["ochirilgan"]) if ul and ul["rejim"] == "avtomat" else None,
         "suhbat": [{"mijoz": x["role"] == "user", "matn": x["content"][:2000],
                     "kun": "Bugun" if (k := vaqt_yozuvi(x["created_at"], hozir))[2:3] == ":"
-                    else k.capitalize()} for x in suhbat]})
+                    else k.capitalize(),
+                    "soat": f"{_mahalliy(x['created_at']):%H:%M}"} for x in suhbat]})
 
 
 @ega_only
