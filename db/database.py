@@ -1914,17 +1914,24 @@ async def biznes_bilim_ol(owner_id: int) -> str:
 
 
 @with_db_retry()
-async def biznes_bilim_yoz(owner_id: int, bilim: str) -> None:
-    """`clean_biznes_bilim()` dan O'TGAN matn keladi."""
+async def biznes_bilim_yoz(owner_id: int, bilim: str, eski: Optional[str] = None) -> bool:
+    """`clean_biznes_bilim()` dan O'TGAN matn keladi.
+
+    `eski` — yozuvchi ko'rgan matn: bazadagisi boshqa bo'lsa YOZILMAYDI va
+    False. Solishtirish yozuvning o'zida: «o'qi, solishtir, yoz» alohida
+    turganda ikki oynadan saqlash bir-birini o'chirardi (7/8, 2026-12-25)."""
     global pool
     if pool is None:
         await create_db_pool()
     async with pool.acquire() as conn:
-        await conn.execute(
+        yozildi = await conn.fetchval(
             'INSERT INTO biznes_profil (owner_id, bilim) VALUES ($1, $2) '
             'ON CONFLICT (owner_id) DO UPDATE SET bilim = EXCLUDED.bilim, '
-            'yangilangan = NOW()', owner_id, bilim)
+            'yangilangan = NOW() '
+            "WHERE $3::text IS NULL OR COALESCE(biznes_profil.bilim, '') = $3::text "
+            'RETURNING 1', owner_id, bilim, eski)
     biznes_keshni_bekor(owner_id)
+    return bool(yozildi)
 
 
 @with_db_retry()
@@ -2660,6 +2667,12 @@ async def biznes_ilova_kun(owner_id: int, kun) -> Dict[str, Any]:
             "WHERE user_id = $1 AND activity_type = ANY($3::text[]) AND activity_time >= "
             "(date_trunc('month', $2::date::timestamp) AT TIME ZONE 'Asia/Tashkent')",
             owner_id, kun, turlar[:2])
+        kunlar = await conn.fetch(
+            "SELECT (activity_time AT TIME ZONE 'Asia/Tashkent')::date AS kun, "
+            "COUNT(*)::int AS soni FROM user_activity "
+            "WHERE user_id = $1 AND activity_type = ANY($3::text[]) AND activity_time >= "
+            "(($2::date - 13)::timestamp AT TIME ZONE 'Asia/Tashkent') GROUP BY 1",
+            owner_id, kun, turlar[:2])
         # Kartotekadan, yozishmadan emas: eski xabarlar siqilib o'chadi.
         oy_mijoz = await conn.fetchval(
             "SELECT COUNT(*) FROM biznes_mijoz WHERE owner_id = $1 AND oxirgi >= "
@@ -2667,6 +2680,7 @@ async def biznes_ilova_kun(owner_id: int, kun) -> Dict[str, Any]:
             owner_id, kun)
     return {"faollik": [dict(r) for r in faollik],
             "xabarlar": [dict(r) for r in reversed(xabarlar)],
+            "kunlar": {r["kun"]: r["soni"] for r in kunlar},
             "oy_javob": oy_javob or 0, "oy_mijoz": oy_mijoz or 0}
 
 

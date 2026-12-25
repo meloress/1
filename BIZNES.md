@@ -556,8 +556,22 @@ ilova tekshiruvi va ochish tugmasi bor. Hammaga ochish — egasi aytganda `True`
   o'zgarmaydi, chunki hisobot va «Bilimga qo'shaymi?» `uzatildi` ni sanaydi.
 - «Bugun» lentasida bot javobi savolga **vaqt bo'yicha** ulanadi (`kun_voqealari`), tarix
   kim yozganini saqlamaydi. Topilmasa faqat son ko'rinadi, taxmin qilinmaydi.
-- `chat_id` JS'ga **satr** bo'lib ketadi (Instagram raqami 17 xonali). Mijoz ismi va xabari
-  sahifaga faqat `x()` orqali tushadi: ularni begona odam yozgan.
+- `chat_id` JS'ga **satr** bo'lib ketadi (Instagram raqami 17 xonali).
+- ⛔️ **HTML faqat h`…` orqali** (2026-12-25): har bir `${…}` o'zi ekranlanadi, sahifaga yozadigan
+  joy bitta (`qoy`) va oddiy satrni rad etadi. Mijoz ismi va xabarini begona odam yozgan.
+- ⛔️ **Buzuq matn yuborishdan OLDIN rad** (`_tana`, `_raqam`): NUL yoki yarim emojini Telegram
+  yuborardi, Postgres esa yozmasdi — xabar ketib, tarixda qolmasdi. Ulkan `id` 500 berardi.
+- **Saqlash solishtirib yozadi** (`biznes_bilim_yoz(…, eski=)`): `versiya` tekshiruvining o'zi
+  yetmasdi, ikki oynadan bir lahzada saqlansa biri yo'qolardi (8 dan 7 marta).
+- **Dizayn panel bilan bitta** (2026-12-25): sahifa `panel.css` + `biznes.css` ni yuklaydi, ya'ni
+  panel tokenini o'zgartirsangiz ilova ham o'zgaradi. Karkas sinflari `b-` bilan: panelnikilari
+  900px dan keng ekranda kompyuter maketiga o'tadi.
+- **Aloqa uzilsa «yuborilmadi» deyilmaydi**: xabar ketgan bo'lishi mumkin, shuning uchun suhbat
+  qayta o'qiladi va yozilgan matn joyida qoladi.
+- **Yuz/barmoq qulfi** ixtiyoriy (Biznesim → «Shu telefon»), kalit `biznes_qulf` CloudStorage'da.
+  ⛔️ Biometriya telefonda o'chirilsa ham qulf ochilmaydi, aks holda aylanib o'tish yo'li shu
+  bo'lardi. 60 soniyadan uzoq chetda tursa qayta so'raydi.
+- «Biznesim» o'zi yangilanmaydi va u yerda tortib yangilash yo'q: yozilayotgan narx o'chardi.
 - Excel ilovada yuklanmaydi, botdagi «💼 Biznes» mavzusiga fayl bo'lib keladi.
 
 ## Buyurtmalar (2026-12-25)

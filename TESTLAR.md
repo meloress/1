@@ -396,7 +396,9 @@ Some are structural guards rather than feature tests, and they earn their keep o
   402, a real **panel cookie** still 401) and, while `BIZNES_ILOVA_OCHIQ` is False, a Pro
   stranger gets 403 and no button; a foreign `chat_id` is 404 and sends nothing; two
   parallel answers to one question send **one** message; a rejected send gives the question
-  back; a price edit changes only the number and a stale `versiya` writes nothing.
+  back; a price edit changes only the number and a stale `versiya` writes nothing, nor does a
+  second window saving at the same instant. A NUL, a lone surrogate or a huge `id` is 400
+  **before** anything is sent. Check 10 allows exactly one `innerHTML` in `biznes.js`.
 - `test_web_biznes.py` — Odamlar → **Biznes** and the «Biznes» block in the profile
   (2026-12-17). Offline. Check 1 is the state table: the panel may say «Ishlayapti» only
   when the bot would really answer (Pro, a live connection, `can_reply` outside `kuzatuv`,

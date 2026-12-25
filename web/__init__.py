@@ -108,6 +108,9 @@ async def xato_darvozasi(request: web.Request, handler):
         logger.exception(f"[web] {request.method} {request.path} yiqildi")
         javob = web.json_response({"error": "server xatosi"}, status=500)
     javob.headers.update(_SARLAVHALAR)
+    if request.path.startswith("/api/"):
+        # Mijozlar ismi, telefoni, yozishmasi — telefon keshida qolmasin.
+        javob.headers["Cache-Control"] = "no-store"
     return javob
 
 

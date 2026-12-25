@@ -7,7 +7,8 @@ foydalanuvchiga OCHIQ (panel esa faqat adminlarga):
   2) panel cookie'si bu yerda kalit bo'lmaydi;
   3) begona mijoz (`chat_id`) va begona savol (`id`) ochilmaydi;
   4) narx tahriri faqat sonni almashtiradi, eskirgan sahifa yozmaydi;
-  5) bitta savolga ikki marta javob ketmaydi.
+  5) bitta savolga ikki marta javob ketmaydi;
+  6) buzuq so'rov (NUL, yarim emoji, ulkan son) 400 — xabar yuborilmasdan oldin.
 """
 
 import os
@@ -21,6 +22,7 @@ import asyncio
 import hashlib
 import hmac
 import inspect
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -29,7 +31,7 @@ from urllib.parse import urlencode
 from aiohttp.test_utils import TestClient, TestServer
 
 import web
-from tests._manba import js_kod, kod
+from tests._manba import css_kod, js_kod, kod
 from web import auth, ega
 from handlers import biznes as b
 
@@ -64,7 +66,7 @@ def sof_funksiyalar():
     # Ikki narxli qator, telefon va yil mahsulot EMAS: taxmin bilan narx almashmasin.
     assert [q[i]["tur"] for i in (4, 5, 7)] == ["boshqa"] * 3, [q[i] for i in (4, 5, 7)]
     assert q[0]["kalit"] == "nomi" and q[6]["kalit"] == "vaqt" and q[10]["tur"] == "fakt"
-    assert ega.ish_soati(BILIM) == "09:00-20:00" and ega.vitrina(BILIM) == "kiyim"
+    assert ega.ish_soati(BILIM) == "09:00-20:00"
     assert ega.ish_soati("2019-yildan ishlaymiz") is None
     print("[1] matn qatorlari: mahsulot, ma'lumot, eslab qolingan javob — OK")
 
@@ -106,7 +108,7 @@ def sof_funksiyalar():
 
 async def api():
     bilim = {PRO: BILIM}
-    yozildi, ochirildi, yuborildi, band = [], [], [], set()
+    yozildi, ochirildi, yuborildi, band, poyga = [], [], [], set(), []
 
     async def tartib(uid): return uid in (PRO, BEGONA)
     async def blok(uid): return uid == BLOK
@@ -116,7 +118,12 @@ async def api():
              "izoh": None, "oxirgi": HOZIR, "tg_ism": "Dilnoza", "username": "dil", "ochirilgan": False}
     async def mijozlar(owner_id, *a, **k): return [dict(MIJOZ)] if owner_id == PRO else []
     async def bilim_ol(owner_id): return bilim.get(owner_id, "")
-    async def bilim_yoz(owner_id, matn): bilim[owner_id] = matn; yozildi.append(owner_id)
+    async def bilim_yoz(owner_id, matn, eski=None):
+        # Haqiqiysi `ON CONFLICT … WHERE bilim = eski`: boshqa oyna ulgurgan bo'lsa yozmaydi.
+        if poyga: bilim[owner_id] = poyga.pop()
+        if eski is not None and bilim.get(owner_id, "") != eski: return False
+        bilim[owner_id] = matn; yozildi.append(owner_id); return True
+    async def kun(owner_id, sana): return {"faollik": [], "xabarlar": [], "kunlar": {sana: 5}, "oy_javob": 5, "oy_mijoz": 1}
     async def kutayotgan(owner_id):
         return [{"id": 7, "chat_id": 11, "mijoz_matni": "44 razmeri bormi?", "loyiha": "", "variantlar": None,
                  "holat": "uzatildi", "yaratilgan": HOZIR}] if owner_id == PRO and 7 not in band else []
@@ -137,7 +144,7 @@ async def api():
 
     d = ega.database_module
     for nom, f in dict(is_banned=blok, is_superadmin=superadmin, pro_tarifmi=tartib, biznes_mijozlar=mijozlar, biznes_bilim_ol=bilim_ol,
-                       biznes_bilim_yoz=bilim_yoz, biznes_ilova_kutayotgan=kutayotgan, biznes_ilova_suhbat=suhbat,
+                       biznes_bilim_yoz=bilim_yoz, biznes_ilova_kun=kun, biznes_ilova_kutayotgan=kutayotgan, biznes_ilova_suhbat=suhbat,
                        biznes_chat_holati=holat, biznes_chat_ochir=ochir, biznes_loyiha_band=bandla,
                        biznes_loyiha_yakun=yakun).items():
         assert hasattr(d, nom), nom
@@ -198,9 +205,12 @@ async def api():
         # `@bir_marta` ni chetlab o'tadi (matn har xil): atomik egallash ushlashi shart.
         ikki = await asyncio.gather(*[q(PRO, "mijoz/11/javob", {"matn": m, "id": 7}) for m in ("Ha, bor", "Ha bor")])
         assert sorted(s for s, _ in ikki) == [200, 409] and len(yuborildi) == 1, (ikki, yuborildi)
-        for yomon in ({"matn": 5}, {"matn": "a", "id": True}, {"matn": "a", "id": "7"}):
+        # NUL va yarim emojini Postgres yozmaydi, Telegram esa yuboradi: rad YUBORISHDAN oldin.
+        for yomon in ({"matn": 5}, {"matn": "a", "id": True}, {"matn": "a", "id": "7"}, {"matn": "a", "id": 10**23},
+                      {"matn": "a", "id": -1}, {"matn": "salom\u0000", "id": None}, {"matn": "salom \ud83d", "id": None}):
             assert (await q(PRO, "mijoz/11/javob", yomon))[0] == 400, yomon
         assert (await q(PRO, "mijoz/11/javob", {"matn": "  ", "id": None}))[0] == 409 and len(yuborildi) == 1
+        assert (await q(PRO, "eslab", {"id": 10**23, "ha": True}))[0] == 400
         print("[7] javob: rad etilsa savol qaytadi, ikki bosish — bitta xabar — OK")
 
         st, z = await q(PRO, "biznesim")
@@ -208,12 +218,23 @@ async def api():
         assert st == 200 and "950 000 so'm" in bilim[PRO] and yozildi == [PRO]
         st, e = await q(PRO, "biznesim", {"versiya": z["versiya"], "amallar": [{"i": 1, "narx": "1000"}]})
         assert st == 409 and e["yangi"]["versiya"] == y["versiya"] and len(yozildi) == 1, "eskirgan sahifa yozdi"
-        print("[8] eskirgan sahifa yozmaydi, yangisi qaytadi — OK")
+        assert (await q(PRO, "biznesim", {"amallar": [{"i": 1, "narx": "1000"}]}))[0] == 400
+        # Ikki oyna bir lahzada: tekshiruvdan o'tgan, lekin yozuv oldidan matn o'zgargan.
+        poyga.append(BILIM + "\n- «yangi?» → Ha.")
+        st, e = await q(PRO, "biznesim", {"versiya": y["versiya"], "amallar": [{"i": 1, "narx": "1000"}]})
+        assert st == 409 and "yangi" in e and "«yangi?» → Ha" in bilim[PRO] and len(yozildi) == 1, "boshqa oynaning yozuvi o'chdi"
+        print("[8] eskirgan sahifa ham, bir vaqtdagi ikkinchi oyna ham yozmaydi — OK")
+
+        k = (await q(PRO, "bugun"))[1]
+        assert len(k["kunlar"]) == 14 and [d["soni"] for d in k["kunlar"]] == [0] * 13 + [5] and k["sana"], k
+        for yol in ("bugun", "mijozlar", "mijoz/11"):
+            r = await c.get(f"/api/ega/{yol}", headers=imzo(PRO))
+            assert r.headers.get("Cache-Control") == "no-store", yol
 
         r = await c.get("/biznes")
         csp = r.headers.get("Content-Security-Policy", "")
         assert r.status == 200 and "X-Frame-Options" not in r.headers and csp, dict(r.headers)
-        for fayl in ("biznes.js", "biznes.css", "vexon_v.png"):
+        for fayl in ("biznes.js", "biznes.css", "panel.css", "vexon_v.png"):
             assert (await c.get(f"/static/{fayl}")).status == 200, fayl
         print("[9] sahifa va fayllari ochiladi, Telegram ichida ko'rsatish yopilmagan — OK")
 
@@ -226,9 +247,17 @@ def manba():
     assert "owner_id" not in k and k.count('request["user_id"]') >= 8
     with open(os.path.join(os.path.dirname(web.__file__), "static", "biznes.js"), encoding="utf-8") as f:
         js = js_kod(f.read())
-    # Mijoz ismi va xabari begona odam yozgan matn — `x()` siz innerHTML'ga tushmasin.
-    for xom in ("${k.ism}</", "${m.ism}<", "${v.savol}", "${v.javob}", "${s.matn}", "${k.savol}<"):
+    # Mijoz ismi va xabari begona odam yozgan matn. h`` ichida hamma qiymat o'zi
+    # ekranlanadi; sahifaga yozadigan joy BITTA (`qoy`) va oddiy satrni rad etadi.
+    assert js.count("innerHTML") == 1 and "if (!(html instanceof Html)) throw" in js
+    assert js.count("new Html(") == 1, "h`` dan tashqarida Html yasalgan"
+    for xom in ("insertAdjacentHTML", "outerHTML", "document.write", "createContextualFragment", "eval("):
         assert xom not in js, xom
+    # Panel dizayni ustida: qotirilgan rang bittasi ham tungi yoki kunduzgi temani buzadi.
+    with open(os.path.join(os.path.dirname(web.__file__), "static", "biznes.css"), encoding="utf-8") as f:
+        ranglar = re.findall(r"#[0-9a-fA-F]{3,8}\b", css_kod(f.read()))
+    ranglar = [r for r in ranglar if not r.startswith("#grad")]
+    assert not ranglar, ranglar
     print("[10] API'da SQL yo'q, mijoz matni sahifaga ekranlanib tushadi — OK")
 
 

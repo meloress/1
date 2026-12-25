@@ -15,6 +15,7 @@ javob beradi — ikkinchi ro'yxat bo'lsa, ilovada bir narx, botda boshqasi turar
 """
 
 import hashlib
+import json
 import logging
 import re
 from bisect import bisect_left, bisect_right
@@ -28,13 +29,14 @@ from db import database as database_module
 from handlers import biznes as biznes_module
 from handlers import instagram
 from handlers import pro as pro_module
-from web.api import biznes_holati
+from web.api import BIGINT_MAX, biznes_holati
 from web.auth import bir_marta, ega_only
 
 logger = logging.getLogger(__name__)
 
 OYLAR = ("yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust",
          "sentabr", "oktabr", "noyabr", "dekabr")
+HAFTA = ("dushanba", "seshanba", "chorshanba", "payshanba", "juma", "shanba", "yakshanba")
 
 
 # ══ BIZNES MA'LUMOTLARI — QATORLAR ══════════════════════════════════
@@ -213,19 +215,6 @@ def ish_soati(bilim: str) -> Optional[str]:
     return None
 
 
-# Vitrinadagi rasm. Topilmasa — `umumiy` (qutilar). Tartib muhim: «kiyim
-# do'koni … kofe bepul» — kiyim.
-_VITRINA = (
-    ("kiyim", re.compile(r"kiyim|ko[ʻʼ’‘`']?ylak|palto|shim|futbolka|poyabzal|krossovka|libos|kurtka|sviter|одежд", re.I)),
-    ("taom", re.compile(r"\bosh\b|oshxona|lavash|pitsa|burger|somsa|tort|pishiriq|restoran|kafe|kofe|taom|ovqat|кафе|ресторан", re.I)),
-    ("xizmat", re.compile(r"salon|sartarosh|manikyur|tirnoq|klinika|stomatolog|massaj|kosmetolog|kurs|dars|repetitor|ta[ʻʼ’‘`']?mir|xizmat", re.I)),
-)
-
-
-def vitrina(bilim: str) -> str:
-    return next((tur for tur, r in _VITRINA if r.search(bilim or "")), "umumiy")
-
-
 # ══ BUGUN ═══════════════════════════════════════════════════════════
 # Bot javobni yozgandan keyin faollik belgisi shuncha ichida tushadi (orada
 # egasiga kartochka ketadi).
@@ -341,9 +330,13 @@ async def bugun(request: web.Request):
         "ochiq": [biznes_module.ish_vaqtimi(oraliq, hozir.replace(hour=h, minute=0))
                   for h in range(24)] if oraliq else None,
         "avto": avto, "tasdiq": tasdiq, "yopiqda": yopiqda,
+        "sana": f"{hozir.day}-{OYLAR[hozir.month - 1]}, {HAFTA[hozir.weekday()]}",
+        # Bo'sh kun ham bor (0): tashlab ketilsa grafik haqiqatdan yaxshi ko'rinardi.
+        "kunlar": [{"kun": f"{k.day}-{OYLAR[k.month - 1]}", "soni": kun["kunlar"].get(k, 0)}
+                   for k in (hozir.date() - timedelta(days=o) for o in range(13, -1, -1))],
         "oy": OYLAR[hozir.month - 1], "oy_javob": kun["oy_javob"], "oy_mijoz": kun["oy_mijoz"],
         "nomi": next((d["qiymat"] for d in bilim_qatorla(bilim) if d.get("kalit") == "nomi"), None),
-        "vitrina": vitrina(bilim), "bilim_bor": bool(bilim),
+        "bilim_bor": bool(bilim),
         "kutayotgan": [{"id": k["id"], "chat_id": str(k["chat_id"]),
                         "ism": nomlar.get(k["chat_id"], "Mijoz"), "savol": _savol(k["mijoz_matni"]),
                         "vaqt": vaqt_yozuvi(k["yaratilgan"], hozir)} for k in kutayotgan]})
@@ -422,11 +415,21 @@ def _yoq() -> web.Response:
 
 
 async def _tana(request: web.Request) -> Dict[str, Any]:
+    """So'rov tanasi. ⛔️ NUL va yarim emoji (yolg'iz surrogat) — butunlay rad:
+    Postgres ularni yozmaydi, Telegram esa yuboradi, ya'ni xabar mijozga ketib,
+    tarixga yozilmay qolardi (2026-12-25)."""
     try:
         d = await request.json()
+        matn = json.dumps(d, ensure_ascii=False)
+        matn.encode()
     except Exception:
         return {}
-    return d if isinstance(d, dict) else {}
+    return d if isinstance(d, dict) and "\\u0000" not in matn else {}
+
+
+def _raqam(x: Any) -> bool:
+    """Savol raqami: BIGINT ichidagi musbat son (kattasi bazada 500 berardi)."""
+    return isinstance(x, int) and not isinstance(x, bool) and 0 < x <= BIGINT_MAX
 
 
 @ega_only
@@ -470,8 +473,7 @@ async def javob_yubor(request: web.Request):
         return _yoq()
     d = await _tana(request)
     lid = d.get("id")
-    if not isinstance(d.get("matn"), str) or not (
-            lid is None or (isinstance(lid, int) and not isinstance(lid, bool))):
+    if not isinstance(d.get("matn"), str) or not (lid is None or _raqam(lid)):
         return web.json_response({"error": "So'rov noto'g'ri."}, status=400)
     ketdi, xulosa, sora = await biznes_module.ilovadan_javob(
         request["user_id"], m["chat_id"], d["matn"], lid)
@@ -484,7 +486,7 @@ async def javob_yubor(request: web.Request):
 @bir_marta
 async def eslab(request: web.Request):
     d = await _tana(request)
-    if isinstance(d.get("id"), bool) or not isinstance(d.get("id"), int):
+    if not _raqam(d.get("id")):
         return web.json_response({"error": "So'rov noto'g'ri."}, status=400)
     ok, xulosa = await biznes_module.ilovadan_eslab(request["user_id"], d["id"], d.get("ha") is True)
     return web.json_response({"ok": True} if ok else {"error": xulosa}, status=200 if ok else 409)
@@ -525,20 +527,28 @@ async def biznesim(request: web.Request):
     return web.json_response(_biznesim(await database_module.biznes_bilim_ol(request["user_id"])))
 
 
+def _eskirgan(bilim: str) -> web.Response:
+    return web.json_response({"error": "Ma'lumotlar boshqa joyda o'zgargan. Yangisi "
+                              "yuklandi, o'zgarishni qayta kiriting.",
+                              "yangi": _biznesim(bilim)}, status=409)
+
+
 @ega_only
 async def biznesim_yoz(request: web.Request):
     egasi, d = request["user_id"], await _tana(request)
+    if not isinstance(d.get("versiya"), str):
+        return web.json_response({"error": "So'rov noto'g'ri."}, status=400)
     bilim = await database_module.biznes_bilim_ol(egasi)
     # Qator raqamlari ekrandagi matnga tegishli: orada botda o'zgargan bo'lsa,
     # boshqa mahsulotning narxi almashib ketardi.
-    if d.get("versiya") != _versiya(bilim):
-        return web.json_response({"error": "Ma'lumotlar boshqa joyda o'zgargan. Yangisi "
-                                  "yuklandi, o'zgarishni qayta kiriting.",
-                                  "yangi": _biznesim(bilim)}, status=409)
+    if d["versiya"] != _versiya(bilim):
+        return _eskirgan(bilim)
     matn, xato = bilim_tahrir(bilim, d.get("amallar"))
     if xato:
         return web.json_response({"error": xato}, status=400)
-    await database_module.biznes_bilim_yoz(egasi, matn)
+    # Tekshiruv yozuvning o'zida ham: ikki oyna bir lahzada saqlashi mumkin.
+    if not await database_module.biznes_bilim_yoz(egasi, matn, eski=bilim):
+        return _eskirgan(await database_module.biznes_bilim_ol(egasi))
     logger.info(f"[ILOVA] biznes ma'lumotlari egasi={egasi} belgi={len(matn)}")
     return web.json_response(_biznesim(matn))
 

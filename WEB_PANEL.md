@@ -5,6 +5,9 @@ The plan behind it is `git show 3ba4744:REJA.md`. The panel's tests are listed i
 `TESTLAR.md`; the asyncpg type rules are in `ADMIN.md` because they apply to every
 query, not only the panel's.
 
+> ⚠️ `web/static/panel.css` is shared with the owner's mini app (`biznes.html`, 2026-12-25): a changed
+> token or component changes both. Check the app too; its own rules are in `BIZNES.md` «Biznes ilovasi».
+
 ### The web admin panel runs inside the bot process
 
 `web/` is an aiohttp server started from `main()` — not a separate Railway service.

@@ -6,17 +6,66 @@
 <title>Vexon Biznes</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="icon" href="/static/logo.jpg">
+<!-- Rang, tema, kartochka, qator, tugma — admin panel bilan BITTA dizayn tizimi.
+     biznes.css faqat ilovaning o'ziga xos qismlari. -->
+<link rel="stylesheet" href="/static/panel.css">
 <link rel="stylesheet" href="/static/biznes.css">
 </head>
 <body>
-<div id="ilova">
-  <div id="belgi" hidden></div>
-  <main id="ekran" aria-busy="true"><p class="kutish">Do‘koningiz ochilyapti…</p></main>
-  <nav id="nav" aria-label="Bo‘limlar" hidden></nav>
+
+<!-- `halqaG` — `userSpaceOnUse`: tik va yotiq chiziqda `objectBoundingBox`
+     gradiyenti umuman chizilmaydi (panel.html `sparkLine` bilan bir sabab). -->
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <linearGradient id="gradStroke" x1="0" y1="0" x2="1" y2="1">
+      <stop class="g1" offset="0%" stop-color="#C724FF"/><stop class="g2" offset="50%" stop-color="#7B5CFF"/><stop class="g3" offset="100%" stop-color="#2BB3FF"/>
+    </linearGradient>
+    <linearGradient id="halqaG" gradientUnits="userSpaceOnUse" x1="30" y1="30" x2="290" y2="290">
+      <stop class="g1" offset="0%" stop-color="#C724FF"/><stop class="g2" offset="50%" stop-color="#7B5CFF"/><stop class="g3" offset="100%" stop-color="#2BB3FF"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<div class="gate" id="yuklash">
+  <img class="mark" src="/static/logo.jpg" alt="">
+  <div class="spin" role="status" aria-label="Yuklanmoqda"></div>
 </div>
-<div id="parda" hidden></div>
-<section id="varaqa" role="dialog" aria-modal="true" aria-labelledby="varaqa-nom" hidden></section>
-<div id="xabar" role="status" aria-live="polite" hidden></div>
+
+<div class="gate" id="xato" hidden>
+  <img class="mark" src="/static/logo.jpg" alt="">
+  <h1 id="xato-nom"></h1>
+  <p id="xato-matn"></p>
+  <button type="button" class="btn primary" id="xato-tugma"></button>
+</div>
+
+<!-- Yuz/barmoq qulfi: ochilmaguncha hech narsa yuklanmaydi va chizilmaydi. -->
+<div class="gate" id="qulf" hidden>
+  <div class="qulf-belgi" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></div>
+  <h1 id="qulf-nom"></h1>
+  <p id="qulf-matn"></p>
+  <button type="button" class="btn primary" id="qulf-och"></button>
+  <button type="button" class="btn" id="qulf-sozlama" hidden>Sozlamalarni ochish</button>
+</div>
+
+<div id="ilova" hidden>
+  <header class="b-tepa" id="tepa">
+    <img src="/static/vexon_v.png" alt="Vexon">
+    <b id="tepa-nom" aria-hidden="true"></b>
+    <span id="holat"></span>
+  </header>
+  <div class="b-belgi" id="belgi" hidden></div>
+  <div class="b-ptr" id="ptr" aria-hidden="true"><i></i></div>
+  <main id="wrap">
+    <section id="s-bugun" hidden></section>
+    <section id="s-mijozlar" hidden></section>
+    <section id="s-biznesim" hidden></section>
+  </main>
+  <nav class="b-tab" id="nav" aria-label="Bo‘limlar"></nav>
+</div>
+
+<div class="parda" id="parda" hidden></div>
+<section class="b-varaq" id="varaq" role="dialog" aria-modal="true" aria-labelledby="varaq-nom" hidden></section>
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toast-matn"></span><button type="button" id="toast-bekor" hidden>Bekor qilish</button></div>
 <script src="/static/biznes.js"></script>
 </body>
 </html>
