@@ -2832,6 +2832,7 @@ async def biznes_yuborilgan_tahrir(owner_id: int, yid: int, matn: str) -> None:
 # oldin ham, keyin ham bo'ladi. `soraldi` — bot mijozdan necha marta aniqladi.
 _BUYURTMA = ("id, owner_id, conn_id, chat_id, mijoz, username, til, tafsilot, "
              "summa::float8 AS summa, birlik, holat, tolandi, tayyor, soraldi, karta_id, "
+             "left(md5(tafsilot::text), 8) AS belgi, "       # egasi ko'rgan tarkib izi
              "to_char(yaratilgan AT TIME ZONE 'Asia/Tashkent', 'DD.MM') AS kun, "
              "to_char(yaratilgan AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM-DD HH24:MI') AS sana")
 
@@ -2889,7 +2890,8 @@ async def biznes_buyurtma_yoz(owner_id: int, conn_id: str, chat_id: int, mijoz: 
                               tayyor: bool, sorov_max: int) -> Optional[Dict[str, Any]]:
     """Chatdagi OCHIQ ('yangi') buyurtmani yangilaydi, bo'lmasa ochadi. Qaytgan
     yozuvda `ozgardi` — tarkib yoki tayyorligi yangi (kartochka va mijozga gap
-    shunda). `sorov_max` marta so'ralgan bo'lsa buyurtma baribir tayyor.
+    shunda), `oldingi` — avvalgi tafsilot. Bir sutkadan eski ochiq buyurtmada
+    savollar sanog'i va sanasi yangidan: mijoz qaytib keldi. `sorov_max` marta so'ralgan bo'lsa buyurtma baribir tayyor.
     None — xuddi shu buyurtma oxirgi sutkada allaqachon qabul qilingan."""
     global pool
     if pool is None:
@@ -2900,7 +2902,8 @@ async def biznes_buyurtma_yoz(owner_id: int, conn_id: str, chat_id: int, mijoz: 
     async with pool.acquire() as conn:
         async with conn.transaction():
             eski = await conn.fetchrow(
-                f"SELECT {_BUYURTMA}, tafsilot = $3::jsonb AS bir_xil FROM biznes_buyurtma "
+                f"SELECT {_BUYURTMA}, tafsilot = $3::jsonb AS bir_xil, "
+                "yangilangan < NOW() - INTERVAL '1 day' AS eskirgan FROM biznes_buyurtma "
                 "WHERE owner_id = $1 AND chat_id = $2 AND holat = 'yangi' FOR UPDATE",
                 owner_id, chat_id, yozuv)
             if eski is None:
@@ -2919,17 +2922,18 @@ async def biznes_buyurtma_yoz(owner_id: int, conn_id: str, chat_id: int, mijoz: 
                     owner_id, conn_id, chat_id, mijoz[:100], username, til, yozuv, summa,
                     birlik, tayyor)
                 return dict(_buyurtma_qatori(r), ozgardi=True)
-            tayyor = tayyor or eski["soraldi"] >= sorov_max
+            soraldi = 0 if eski["eskirgan"] else eski["soraldi"]
+            tayyor = tayyor or soraldi >= sorov_max
             r = await conn.fetchrow(
                 "UPDATE biznes_buyurtma SET conn_id = $3, mijoz = $4, username = $5, til = $6, "
                 "tafsilot = $7::jsonb, summa = $8::float8, birlik = $9, tayyor = $10::boolean, "
-                "soraldi = soraldi + CASE WHEN $10::boolean THEN 0 ELSE 1 END, "
-                "yangilangan = NOW() "
+                "soraldi = $11::int, yangilangan = NOW(), "
+                "yaratilgan = CASE WHEN $12::boolean THEN NOW() ELSE yaratilgan END "
                 f"WHERE id = $2 AND owner_id = $1 RETURNING {_BUYURTMA}",
                 owner_id, eski["id"], conn_id, mijoz[:100], username, til, yozuv, summa, birlik,
-                tayyor)
-    return dict(_buyurtma_qatori(r),
-                ozgardi=not eski["bir_xil"] or eski["tayyor"] != tayyor)
+                tayyor, soraldi + (not tayyor), eski["eskirgan"])
+    return dict(_buyurtma_qatori(r), oldingi=_buyurtma_qatori(eski)["tafsilot"],
+                ozgardi=not eski["bir_xil"] or eski["tayyor"] != tayyor or eski["eskirgan"])
 
 
 @with_db_retry()
@@ -2944,28 +2948,31 @@ async def biznes_buyurtma_karta(owner_id: int, bid: int, message_id: int) -> Non
 
 
 @with_db_retry()
-async def biznes_buyurtma_holat(owner_id: int, bid: int, eski: str,
-                                yangi: str) -> Optional[Dict[str, Any]]:
-    """Atomik o'tish: `eski` holatda bo'lmasa None (ikki marta bosilgan tugma)."""
+async def biznes_buyurtma_holat(owner_id: int, bid: int, eski: str, yangi: str,
+                                belgi: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Atomik o'tish: `eski` holatda bo'lmasa None (ikki marta bosilgan tugma).
+    `belgi` — egasi ko'rgan tarkib izi: tarkib o'zgargan bo'lsa ham None."""
     global pool
     if pool is None:
         await create_db_pool()
     async with pool.acquire() as conn:
         return _buyurtma_qatori(await conn.fetchrow(
             'UPDATE biznes_buyurtma SET holat = $4, yangilangan = NOW() '
-            f'WHERE owner_id = $1 AND id = $2 AND holat = $3 RETURNING {_BUYURTMA}',
-            owner_id, bid, eski, yangi))
+            'WHERE owner_id = $1 AND id = $2 AND holat = $3 '
+            f'AND ($5::text IS NULL OR left(md5(tafsilot::text), 8) = $5) RETURNING {_BUYURTMA}',
+            owner_id, bid, eski, yangi, belgi))
 
 
 @with_db_retry()
-async def biznes_buyurtma_tolandi(owner_id: int, bid: int) -> None:
+async def biznes_buyurtma_tolandi(owner_id: int, bid: int, tolandi: bool) -> None:
     global pool
     if pool is None:
         await create_db_pool()
     async with pool.acquire() as conn:
         await conn.execute(
-            "UPDATE biznes_buyurtma SET tolandi = NOT tolandi, yangilangan = NOW() "
-            "WHERE owner_id = $1 AND id = $2 AND holat IN ('qabul', 'bajarildi')", owner_id, bid)
+            "UPDATE biznes_buyurtma SET tolandi = $3, yangilangan = NOW() "
+            "WHERE owner_id = $1 AND id = $2 AND holat IN ('qabul', 'bajarildi')",
+            owner_id, bid, tolandi)
 
 
 @with_db_retry()

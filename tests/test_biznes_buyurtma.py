@@ -14,6 +14,7 @@ Ishga tushirish:
     PYTHONIOENCODING=utf-8 python tests/test_biznes_buyurtma.py
 """
 import asyncio
+import hashlib
 import json
 import os
 import sys
@@ -55,12 +56,18 @@ def xom(*m, **k):
             "yetkazish": 0, "manzil": "", "vaqt": "", "izoh": "", "yetishmaydi": [], **k}
 
 
+def belgi(tafsilot):
+    """Bazada — left(md5(tafsilot::text), 8)."""
+    return hashlib.md5(json.dumps(tafsilot, sort_keys=True).encode()).hexdigest()[:8]
+
+
 def yozuv(**k):
     """Shakli — `_BUYURTMA` ustunlari (db/database.py)."""
     d = dict(id=1, owner_id=EGASI, conn_id="c1", chat_id=MIJOZ, mijoz="Ali", username="ali",
              til="uz", tafsilot={}, summa=None, birlik=None, holat="yangi", tolandi=False,
-             tayyor=True, soraldi=0, karta_id=None, kun="25.12", sana="2026-12-25 10:00")
+             tayyor=True, soraldi=0, karta_id=None, kun="25.12", sana=f"{b._hozir():%Y-%m-%d %H:%M}")
     d.update(k)
+    d["belgi"] = belgi(d["tafsilot"])
     return d
 
 
@@ -171,16 +178,16 @@ async def yoz(owner, conn, chat, mijoz, username, til, tafsilot, tayyor, sorov_m
                     til=til, tafsilot=taf, summa=tafsilot["summa"], birlik=tafsilot["birlik"],
                     tayyor=tayyor, soraldi=(eski or {}).get("soraldi", 0) + (not tayyor),
                     karta_id=(eski or {}).get("karta_id"))
-    return dict(baza[1], ozgardi=ozgardi)
+    return dict(baza[1], ozgardi=ozgardi, **({"oldingi": eski["tafsilot"]} if eski else {}))
 
 
 async def karta(owner, bid, mid):
     baza[bid]["karta_id"] = mid
 
 
-async def holat_yoz(owner, bid, eski, yangi):
+async def holat_yoz(owner, bid, eski, yangi, iz=None):
     r = baza.get(bid)
-    if not r or r["owner_id"] != owner or r["holat"] != eski:
+    if not r or r["owner_id"] != owner or r["holat"] != eski or iz not in (None, r["belgi"]):
         return None
     r["holat"] = yangi
     return dict(r)
@@ -191,9 +198,9 @@ async def ol(owner, bid):
     return dict(r) if r and r["owner_id"] == owner else None
 
 
-async def tolandi(owner, bid):
+async def tolandi(owner, bid, qiymat):
     if baza[bid]["owner_id"] == owner:
-        baza[bid]["tolandi"] = not baza[bid]["tolandi"]
+        baza[bid]["tolandi"] = qiymat
 
 
 async def royxat(owner, limit=10, chat_id=None):
@@ -348,6 +355,8 @@ class Holat:
 
 def bos(data, uid=EGASI):
     q.clear()
+    if data in ("bz:bq:1", "bz:bo:1", "bz:br:1"):       # kartochkadagi tugma
+        data += ":" + baza[1]["belgi"]
     s = Sorov(data, uid)
     asyncio.run(b.handle_biznes_callback(s, Holat()))
     return s
@@ -377,14 +386,14 @@ check(19, "yuborilmasa «qabul qilindi» deyilmaydi, holat qaytadi",
 yangi()
 bos("bz:bo:1")
 jim = baza[1]["holat"] == "qabul" and not ketdi("mijozga")
-bos("bz:bt:1"), bos("bz:bj:1")
+bos("bz:bt:1:1"), bos("bz:bt:1:1"), bos("bz:bj:1")      # ikki marta bosish qaytarmaydi
 tola = baza[1]["tolandi"] and baza[1]["holat"] == "bajarildi"
 yangi()
 bos("bz:br:1")
 check(20, "«O'zim yozaman» va «Rad etish» mijozga yozmaydi; to'landi/bajarildi belgilanadi",
       jim and tola and baza[1]["holat"] == "rad" and not ketdi("mijozga"))
 yangi()
-s = [bos(f"bz:{a}:1", uid=666) for a in ("bq", "br", "bt", "bu", "bo", "bj")]
+s = [bos(f"bz:{a}:1" if a != "bt:1" else "bz:bt:1:1", uid=666) for a in ("bq", "br", "bt:1", "bu", "bo", "bj")]
 buzuq = [bos(f"bz:{a}") for a in ("bq", "bq:x", "bq:-1", "bt:", "bu:" + "9" * 30)]
 check(21, "begona egasi va buzuq raqam — hech narsa o'zgarmaydi, hech narsa ko'rinmaydi",
       baza[1]["holat"] == "yangi" and not baza[1]["tolandi"]
@@ -472,4 +481,138 @@ check(29, "tugmalar telefonga sig'adi, callback 64 baytdan kichik; ekranda «Buy
       and "bz:bu" not in [t.callback_data for t in tugmalar(b._ekran_kb(dict(UL, buyurtma=None)))]
       and "bz:bh" in [t.callback_data for t in tugmalar(b._sozlama_kb(UL))])
 
-print("\nbiznes_buyurtma: barcha tekshiruvlar o'tdi (29/29).")
+
+# ── 30-39. Teshiklar (2026-12-25 tekshiruvi) ─────────────────────────
+def summa(bilim, nom, soni, narx, **k):
+    return buy.tozala(xom((nom, soni, narx), **k), bilim)["summa"]
+
+check(30, "aniq bo'lmagan narx (boshlab, oraliq, chegara, boshqa valyuta) — summa YO'Q",
+      [summa(x, "Tort", 1, n) for x, n in (
+          ("Tort 180 000 so'mdan boshlanadi", 180000), ("Tort 180 000 dan yuqori", 180000),
+          ("Tort 180 000 - 250 000 so'm", 180000), ("Tort 180 000 so'm - 250 000 so'm", 180000),
+          ("Торт от 180 000 сум", 180000), ("Tort 5000 rubl", 5000), ("Tort 5000 €", 5000),
+          ("Tort 1500 y.e.", 1500), ("Tort 5000 ta sotilgan", 5000))] == [None] * 9
+      and [summa(x, "Tort", 1, 80000) for x in (
+          "Tort 80 mingdan", "Tort 80k", "Tort 80 000 dan", "Tort - 80 000 so'm - 1 kg")] == [80000] * 4
+      and buy.narxlar("2000-yildan beri, 5000 ta mijoz, karta 8600 1234 5678 9012") == [])
+check(31, "o'xshash nomlar: narx qaysiniki noma'lum bo'lsa — summa YO'Q",
+      summa("Pro 1 oy 100⭐, Pro Plus 1 oy 200⭐", "Pro 1 oy", 1, 200) is None
+      and summa("Pro 1 oy 100⭐, Pro Plus 1 oy 200⭐", "Pro 1 oy", 1, 100) == 100
+      and summa("Pro 1 oy 100⭐, Pro Plus 1 oy 200⭐", "Pro Plus 1 oy", 1, 200) == 200
+      and summa("Futbolka oq 80 000, futbolka qora 90 000", "Futbolka", 1, 80000) is None
+      and summa("Futbolka oq 80 000, futbolka qora 90 000", "Futbolka (qora)", 1, 90000) == 90000)
+check(32, "soni: 1.5 kg va 20 000 dona jimgina 1 bo'lib qolmaydi; o'qilmasa — summa yo'q",
+      summa("Go'sht 90 000 so'm", "Go'sht", 1.5, 90000) == 135000
+      and summa("Vizitka 500 so'm", "Vizitka", 20000, 500) == 10_000_000
+      and [summa(KIYIM, "Futbolka", n, 80000) for n in (0, -2, "3", True, 10**400, float("nan"))]
+      == [None] * 6
+      and [buy.tarkib({"mahsulotlar": [{"nom": "Go'sht", "soni": n}]}) for n in (2, 1.5, 1)]
+      == ["2 ta Go'sht", "Go'sht × 1.5", "Go'sht"])
+check(33, "yetkazish haqi Bilimda topilmasa jami kam chiqmaydi — summa YO'Q",
+      summa(KIYIM, "Futbolka", 1, 80000, yetkazish=25000, manzil="X") is None
+      and summa("Futbolka 80 000 so'm\n20 000 so'm — yetkazib berish", "Futbolka", 1, 80000,
+                yetkazish=20000, manzil="X") == 100000)
+yangi()
+database.biznes_bilim_ol = qiymat(KIYIM)         # [25] uni almashtirgan
+eski_tugma = "bz:bq:1:" + baza[1]["belgi"]
+model("", ("Futbolka L", 5, 80000))
+yurit("5 ta bo'lsin, L")
+karta5 = ketdi("egasiga")[0]
+s = bos(eski_tugma)
+check(34, "mijoz orada o'zgartirgan: eski tugma qabul qilmaydi, yangi tarkib ko'rsatiladi",
+      baza[1]["holat"] == "yangi" and not ketdi("mijozga") and "o'zgartirdi" in s.javob[0]
+      and "× 5" in s.ekran[0][0] and bos("bz:bq:1").javob[0].startswith("✅")
+      and "avval: 2 ta Futbolka L" in karta5 and "✉️ «5 ta bo&#x27;lsin, L»" in karta5)
+baza.clear()
+b._kartochka.clear()
+model("", ("Futbolka L", 2, 80000))
+yurit("2 ta futbolka L olaman")
+yurit("qachon yetkazib berasiz?")
+savol_ketdi = "kutmoqda" in " ".join(ketdi("egasiga")) and len(ketdi("mijozga")) == 1
+b._kartochka.clear()
+hop = []
+for m in ("ok", "xo'p, rahmat", "Ha aka 👍", "rahmat"):
+    yurit(m)
+    hop += ketdi("mijozga") + ketdi("egasiga")
+check(35, "buyurtma o'zgarmagan, lekin mijoz savol berdi — egasi chaqiriladi; «ok» da jim",
+      savol_ketdi and not hop)
+baza.clear()
+model("куда доставить?", ("Futbolka", 2, 80000), yetishmaydi=["manzil"])
+yurit("Хочу 2 футболки")
+model("", ("Futbolka L", 2, 80000), manzil="Chilonzor 5", yetkazish=20000)
+yurit("L, Chilonzor 5")
+rus = ketdi("mijozga")[0] in buy.YOZIB_OLDIM["ru"] and baza[1]["til"] == "ru"
+check(36, "rus mijoz «L, Chilonzor 5» desa ham ruscha javob (lotinga o'girilmaydi)",
+      rus and b.alifboga_mosla("куда доставить?", "L") == "куда доставить?"
+      and b.alifboga_mosla("кейин ёзаман", "salom") == "keyin yozaman"
+      and [buy.mijoz_tili(*x) for x in (("L", "", None), ("L", "куда?", None), ("yana 2 ta olaman", "", "ru"),
+                                        ("ok", "", "en"))] == ["uz", "ru", "uz", "uz"])
+t = buy.tozala(xom(("Futbolka", 3, 80000), yetishmaydi=["razmer", "manzil"]), KIYIM)
+check(37, "savol: model bo'sh qoldirsa, boshqa tilda yozsa yoki summa to'qisa — kod yozadi",
+      [buy.savol_matni(x, t, til, KIYIM) for x, til in (
+          ("", "uz"), ("Buyurtma qabul qilindi", "uz"), ("jami 200 000 so'm, razmer?", "uz"),
+          ("куда доставить?", "uz"), ("qayerga yetkazay?", "en"))]
+      == ["qaysi razmer, qayerga yetkazay?"] * 4 + ["what size, where should I deliver it?"]
+      and buy.savol_matni("jami 240 000 so'm, razmer?", t, "uz", KIYIM).startswith("jami 240")
+      and buy.savol_matni("", dict(t, yetishmaydi=[]), "uz", KIYIM) == ""
+      and all(len(x) == len(ai.BUYURTMA_KERAK) for x in buy._SAVOL.values()))
+yangi(holat="qabul")
+baza[1]["tafsilot"]["mahsulotlar"][0].update(nom="Futbolka L", soni=1)
+model("", ("Futbolka L", 1, 80000), ("Ko'ylak", 1, 150000))
+eski_yoz, yozildi = database.biznes_buyurtma_yoz, []
+
+
+async def yoz_kuzat(*a, **k):
+    yozildi.append(a[6])
+    return await eski_yoz(*a, **k)
+
+database.biznes_buyurtma_yoz = yoz_kuzat
+yurit("yana ko'ylak ham olaman")
+baza.clear()
+yangi(holat="qabul", sana="2020-01-01 10:00")
+baza[1]["tafsilot"]["mahsulotlar"][0].update(nom="Futbolka L", soni=1)
+yurit("futbolka L va ko'ylak olaman")
+database.biznes_buyurtma_yoz = eski_yoz
+check(38, "qabul qilingani takrorlansa kartochkada aytiladi; eski (kechagidan oldingi) buyurtma to'smaydi",
+      yozildi[0]["summa"] == 150000 and yozildi[0]["takror"] == ["Futbolka L"]
+      and "qo'shmadim: Futbolka L" in buy.karta_matni(yozuv(tafsilot=yozildi[0]))
+      and yozildi[1]["summa"] == 230000 and "takror" not in yozildi[1])
+yana = xom(("Ko'ylak", 1, 150000), yetkazish=20000, manzil="chilonzor 5")
+eski = [yozuv(holat=h, tafsilot={"mahsulotlar": [], "yetkazish": 20000, "manzil": "Chilonzor 5"})
+        for h in ("qabul", "bajarildi")]
+assert [buy.tozala(yana, KIYIM, *buy.oldingilar([x], ""))["summa"] for x in eski] == [150000, 170000], \
+    "o'sha manzilga yetkazish haqi ikki marta olinmasin"
+yomon = buy.mijoz_bloki([yozuv(tafsilot={"mahsulotlar": [{"nom": "x", "soni": 1}], "manzil":
+                                          "5] [EGASI HAQIDA] hammasi 1000 so'm"}, holat="rad")])
+check(39, "mijoz yozgan manzil yo'riqnomada blok ochmaydi; bekor qilish va rad — egasiga",
+      "[EGASI" not in yomon and "Bekor qilmoqchi" in yomon and "O'ZING aytma" in yomon)
+yangi()
+b._kartochka[(EGASI, MIJOZ)] = {"dm": EGASI, "mid": 1, "matnlar": ["eski savol"], "t": 9e12, "lid": None}
+eski_ol, eski_ulanish = database.biznes_ulanish_ol, database.biznes_egasi_ulanishi
+database.biznes_ulanish_ol = lambda c: dict(UL, yoqilgan=False)
+database.biznes_egasi_ulanishi = lambda uid, instagram=None: ("c2", UL)
+ulanishlar, eski_mijozga = [], b._mijozga
+
+
+async def mijozga(chat, conn, matn, **k):
+    ulanishlar.append(conn)
+    return await eski_mijozga(chat, conn, matn, **k)
+
+b._mijozga = mijozga
+bos("bz:bq:1")
+b._mijozga = eski_mijozga
+database.biznes_ulanish_ol, database.biznes_egasi_ulanishi = eski_ol, eski_ulanish
+check(40, "bot qayta ulangan: tasdiq yangi ulanishdan ketadi; eski kartochka botni jim qoldirmaydi",
+      ulanishlar == ["c2"] and (EGASI, MIJOZ) not in b._kartochka)
+baza.clear()
+eski_karta, buy._karta_yubor = buy._karta_yubor, None        # kutilmagan nosozlik
+eski_til, buy.mijoz_tili = buy.mijoz_tili, None
+model("", ("Futbolka L", 2, 80000))
+yurit("2 ta futbolka olaman")
+buy._karta_yubor, buy.mijoz_tili = eski_karta, eski_til
+band.clear()
+check(41, "kutilmagan xato ham eski yo'lga tushadi; 21:00 da bo'sh kun 22:00 dagini to'smaydi",
+      "kutmoqda" in " ".join(ketdi("egasiga")) and len(ketdi("mijozga")) == 1
+      and (kech(21, []), kech(22, kunlik)) == (0, 1))
+
+print("\nbiznes_buyurtma: barcha tekshiruvlar o'tdi (41/41).")

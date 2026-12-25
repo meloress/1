@@ -579,6 +579,21 @@ Kod: `handlers/buyurtma.py`, jadval `biznes_buyurtma`, SQL `biznes_buyurtma_*`.
   yozadi. Savol oldin turganda razmerni so'ramay ketardi (3/3).
 - Kartochka birinchi «olaman» dayoq chiqadi va yangilanib turadi: mijoz savolga javob bermay
   ketsa ham egasi biladi. Baza yoki kartochka yiqilsa — eski yo'l («egasiga»).
+- ⛔️ **Tugmada tarkib izi** (`belgi`, md5 ning boshi): egasi 1 tasini ko'rib turganda mijoz
+  «5 ta bo'lsin» desa, eski kartochkadagi «Qabul qilish» rad etiladi va hozirgisi ko'rsatiladi.
+  «To'landi» tugmasi aniq qiymat yozadi: ikki marta bosish belgini qaytarib qo'ymaydi.
+- Aniq bo'lmagan narx — summa YO'Q: «180 000 dan boshlab», oraliq, «200 000 dan oshsa», rubl /
+  evro / tenge, ikki o'xshash nomning qaysinisi ekani noma'lum, yetkazish haqi Bilimda topilmasa.
+  Yolg'iz «80 mingdan» esa donasining narxi. Soni kasr bo'lishi mumkin (1.5 kg).
+- O'sha sutkada qabul qilingan buyurtma: o'sha narsa qayta sanalmaydi (kartochkada aytiladi),
+  o'sha manzilga yetkazish haqi ikkinchi marta qo'shilmaydi (`oldingilar()`).
+- Buyurtma o'zgarmagan-u, mijoz yana yozsa («qachon yetkazasiz?») — egasi chaqiriladi; faqat
+  «ok», «rahmat» da jim. Bekor qilish va rad etilgani haqidagi savol ham egasiga.
+- Mijozga savolni kod tekshiradi (`savol_matni()`): boshqa tilda, bo'sh yoki to'qilgan summa
+  bilan bo'lsa — kodniki. «L» yoki manzilning tili yo'q: oldingi buyurtmaning tili olinadi.
+  `alifboga_mosla()` ruscha matnga tegmaydi («kuda dostavit?» chiqardi).
+- Tasdiq egasining HOZIRGI ulanishidan ketadi: buyurtma kunlab ochiq turadi, bot orada qayta
+  ulangan bo'lishi mumkin. Bir sutkadan eski ochiq buyurtmada savollar sanog'i yangidan.
 - Bitta chatda bitta OCHIQ buyurtma (qisman unikal indeks). Bot ko'pi bilan
   `BIZNES_BUYURTMA_SOROV_MAX` (2) marta so'raydi. Qabul qilingani bilan bir xili takror yozilmaydi.
 - Bilimda «o'zi sotib oladigan» havola bo'lsa (Pro uchun `t.me/vexonai?start=pro`) — buyurtma
@@ -588,7 +603,7 @@ Kod: `handlers/buyurtma.py`, jadval `biznes_buyurtma`, SQL `biznes_buyurtma_*`.
   90 kundan eskisi va uzilgan egasiniki o'chadi (ism va manzil — begona odamniki).
 - Hali yo'q: to'lov havolasi (Click/Payme), Google jadval, CRM, qoldiq, ilovadagi ro'yxat.
 
-O'lchov (Claude Haiku 5.5, 2026-12-25): `eval_biznes.py buy_` 82/84 (`--takror 3`); eski holatlar funksiya
+O'lchov (Claude Haiku 5.5, 2026-12-25): `eval_biznes.py buy_` 82/84 (`--takror 3`; 28 holat); eski holatlar funksiya
 YOQIQ (`--buyurtma`) 88/89, yiqilgani `hafta_dam` — u funksiyasiz ham 3/8 (GPT'da 19/20 edi).
 `test_biznes_buyurtma.py`; SQL mahalliy Postgres'da (`pgserver`) tekshirilgan.
 

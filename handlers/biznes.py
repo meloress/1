@@ -1536,9 +1536,19 @@ def uz_lotinga(matn: str) -> str:
     return "".join(chiqish)
 
 
+# Ruscha matn belgisi: o'zbek kirillida yo'q harf, «-ть» yoki faqat ruscha so'z.
+_RUSCHA_RE = re.compile(r"(?i)[ыщ]|\w(?:ть|ться|ете|ите)\b|\b(?:и|в|с|на|не|что|как|куда|где|какой|какая|какое|"
+                        r"есть|нет|это|для|или|вам|вас|уже|завтра|сегодня|позже|потом|уточню|проверю|"
+                        r"напишу|отвечу|привет|здравствуйте|спасибо|пожалуйста|хорошо)\b")
+
+
 def alifboga_mosla(javob: str, suhbatdosh: str) -> str:
-    """Suhbatdosh lotinda (kirillsiz) yozgan, javobda kirill bor — o'giradi."""
+    """Suhbatdosh lotinda (kirillsiz) yozgan, javobda kirill bor — o'giradi.
+    Ruscha javobga tegilmaydi: rus mijoz «L» yoki «ok» desa, «куда доставить?»
+    unga «kuda dostavit?» bo'lib ketardi (2026-12-25)."""
     if not javob or _KIRILL_RE.search(suhbatdosh or "") or not _KIRILL_RE.search(javob):
+        return javob
+    if _RUSCHA_RE.search(javob) and not re.search(r"(?i)[ўқғҳ]", javob):
         return javob
     return uz_lotinga(javob)
 

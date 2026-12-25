@@ -1682,7 +1682,7 @@ BIZNES_SXEMA_BUYURTMA = {
                         "type": "object", "additionalProperties": False,
                         "required": ["nom", "turi", "soni", "narx"],
                         "properties": {"nom": _MATN, "turi": _MATN,
-                                       "soni": {"type": "integer"}, "narx": _SON}}},
+                                       "soni": _SON, "narx": _SON}}},
                     "yetkazish": _SON, "manzil": _MATN, "vaqt": _MATN, "izoh": _MATN,
                     "yetishmaydi": {"type": "array", "items": {
                         "type": "string", "enum": list(BUYURTMA_KERAK)}},
