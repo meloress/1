@@ -327,6 +327,10 @@ Some are structural guards rather than feature tests, and they earn their keep o
   the third-person filter. Live counterparts:
   `eval_navbat.py` (rules) and
   `eval_navbat_tabiiy.py` (blind judge).
+- `test_biznes_buyurtma.py` — orders (2026-12-25). Sharpest checks: an invented price or one
+  that belongs to another product gives no total (3); an order whose write failed still reaches
+  the owner through the old handoff (14); an owner with the feature off gets the old schema and
+  prompt (16); a double tap sends one confirmation, and a failed send gives the state back (17, 19).
 - `test_status_matn.py` — the status frame (2026-11-19). Every line-1 text is ≤ 26
   characters, because on a phone a longer one jumps between one and two lines as the dots
   change. Stages move forward and stop on the last one instead of looping. Variable details

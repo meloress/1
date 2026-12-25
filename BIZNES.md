@@ -9,6 +9,7 @@ oldin shu faylni o'qing. Bosqichlar rejasi va asl qarorlar — `REJA.md`.
 | Fayl | Nima |
 |---|---|
 | `handlers/biznes.py` | ulanish, `biznes_kimdan` (tsikl himoyasi), nuqtali buyruqlar, Yordamchi/Avtomat, `/biznes` ekrani, kartoteka, egasining topshirig'i (mavzu), `/mijozlar`, profil/story |
+| `handlers/buyurtma.py` | BUYURTMALAR: yig'ish, kartochka, ro'yxat, kunlik hisob («Buyurtmalar» bo'limi) |
 | `handlers/biznes_uslub.py` | egasining USLUBI: namuna yig'ish, o'rganish, uslub bloki, «Uslubim» ekrani |
 | `services/ai.py` | `BIZNES_INSTRUCTIONS` (mijoz yo'lining o'z prompti), `biznes_yoriqnoma=` parametri, `egasiga_ajrat`, `biznes_kun_xulosasi`, `BIZNES_MANBA` |
 | `db/database.py` | `biznes_*` jadvallar va funksiyalar (SQL faqat shu yerda) |
@@ -558,6 +559,38 @@ ilova tekshiruvi va ochish tugmasi bor. Hammaga ochish — egasi aytganda `True`
 - `chat_id` JS'ga **satr** bo'lib ketadi (Instagram raqami 17 xonali). Mijoz ismi va xabari
   sahifaga faqat `x()` orqali tushadi: ularni begona odam yozgan.
 - Excel ilovada yuklanmaydi, botdagi «💼 Biznes» mavzusiga fayl bo'lib keladi.
+
+## Buyurtmalar (2026-12-25)
+
+Mijoz «olaman» desa, bot nima, nechta, qayerga ekanini yig'adi, egasiga kartochka beradi, egasi
+**Qabul qilish** ni bosgach mijozga tasdiq ketadi. Har qanday sotuvga (egasining talabi): buyum,
+xizmat, kurs, obuna. Nima so'ralishini sotilayotgan narsa belgilaydi, «do'kon» emas.
+Kod: `handlers/buyurtma.py`, jadval `biznes_buyurtma`, SQL `biznes_buyurtma_*`.
+
+- ⛔️ **Egasi yoqmaguncha o'chiq** (`biznes_ulanish.buyurtma`: NULL → 'soraldi' → 'ha' | 'yoq').
+  O'chiq egada yo'riqnoma ham, sxema ham bir harfga o'zgarmaydi — eval natijalari o'z kuchida.
+  Taklif bir marta, Bilimda narx bo'lsa (`taklif()`); keyin `/biznes` → Sozlamalar.
+- ⛔️ **Narx faqat Bilimdan.** `tozala()` modelning narxini Bilimdagi narxlar bilan solishtiradi
+  (nomdagi raqam so'zdan ustun: «Pro, 3 oy»); mos kelmasa summa yo'q, egasi o'zi yozadi. Jamini
+  kod hisoblaydi. Yetkazish haqi faqat manzil aytilganda qo'shiladi.
+- ⛔️ **«Qabul qildim» faqat egasi tugma bosgandan keyin**, matnini kod yozadi (mijoz tilida).
+  Avval holat atomik egallanadi, yuborilmasa qaytariladi.
+- ⛔️ **Sxemada `buyurtma` `matn` dan OLDIN**, ichida `yetishmaydi` ro'yxati: model shu tartibda
+  yozadi. Savol oldin turganda razmerni so'ramay ketardi (3/3).
+- Kartochka birinchi «olaman» dayoq chiqadi va yangilanib turadi: mijoz savolga javob bermay
+  ketsa ham egasi biladi. Baza yoki kartochka yiqilsa — eski yo'l («egasiga»).
+- Bitta chatda bitta OCHIQ buyurtma (qisman unikal indeks). Bot ko'pi bilan
+  `BIZNES_BUYURTMA_SOROV_MAX` (2) marta so'raydi. Qabul qilingani bilan bir xili takror yozilmaydi.
+- Bilimda «o'zi sotib oladigan» havola bo'lsa (Pro uchun `t.me/vexonai?start=pro`) — buyurtma
+  emas, havola beriladi.
+- Yordamchida mijozga hech narsa ketmaydi: kartochka va (savol bo'lsa) oddiy qoralama.
+- Kunlik hisob `BIZNES_BUYURTMA_HISOBOT_SOAT` (21) dan keyin, faqat buyurtma bo'lgan kuni.
+  90 kundan eskisi va uzilgan egasiniki o'chadi (ism va manzil — begona odamniki).
+- Hali yo'q: to'lov havolasi (Click/Payme), Google jadval, CRM, qoldiq, ilovadagi ro'yxat.
+
+O'lchov (Claude Haiku 5.5, 2026-12-25): `eval_biznes.py buy_` 82/84 (`--takror 3`); eski holatlar funksiya
+YOQIQ (`--buyurtma`) 88/89, yiqilgani `hafta_dam` — u funksiyasiz ham 3/8 (GPT'da 19/20 edi).
+`test_biznes_buyurtma.py`; SQL mahalliy Postgres'da (`pgserver`) tekshirilgan.
 
 ## Keyingi ishlar (rejalashtirilgan, 2026-09-25)
 

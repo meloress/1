@@ -1661,6 +1661,38 @@ BIZNES_SXEMA = {
     },
 }
 
+# Buyurtma yig'ish yoqilgan ega uchun (handlers/buyurtma.py). ⚠️ Alohida sxema:
+# o'chirilgan egada so'rov bir baytga o'zgarmaydi va eval natijasi o'z kuchida.
+# ⛔️ Maydonlar TARTIBI muhim: model shu tartibda yozadi. `matn` (mijozga savol)
+# `buyurtma` dan oldin turganda razmerni so'ramay ketardi (3 tadan 3 marta).
+BUYURTMA_KERAK = ("razmer", "manzil", "muddat", "tur", "kun va soat")
+_MATN, _SON = {"type": "string"}, {"type": "number"}
+BIZNES_SXEMA_BUYURTMA = {
+    "type": "json_schema", "name": "biznes_qaror", "strict": True,
+    "schema": {
+        "type": "object", "additionalProperties": False,
+        "required": ["qaror", "buyurtma", "matn", "savol", "variantlar"],
+        "properties": {
+            "qaror": {"type": "string", "enum": ["javob", "tanlov", "egasiga", "buyurtma"]},
+            "buyurtma": {
+                "type": "object", "additionalProperties": False,
+                "required": ["mahsulotlar", "yetkazish", "manzil", "vaqt", "izoh", "yetishmaydi"],
+                "properties": {
+                    "mahsulotlar": {"type": "array", "items": {
+                        "type": "object", "additionalProperties": False,
+                        "required": ["nom", "turi", "soni", "narx"],
+                        "properties": {"nom": _MATN, "turi": _MATN,
+                                       "soni": {"type": "integer"}, "narx": _SON}}},
+                    "yetkazish": _SON, "manzil": _MATN, "vaqt": _MATN, "izoh": _MATN,
+                    "yetishmaydi": {"type": "array", "items": {
+                        "type": "string", "enum": list(BUYURTMA_KERAK)}},
+                },
+            },
+            **{k: BIZNES_SXEMA["schema"]["properties"][k] for k in ("matn", "savol", "variantlar")},
+        },
+    },
+}
+
 
 # ── [tanlov: savol | variant | variant] — faqat egasi biladigan savol ──
 # Model egasining shaxsiy hayoti yoki va'dasi haqidagi savolga javob
@@ -1709,7 +1741,8 @@ def biznes_qaror_ajrat(xom: str) -> dict:
             d = json.loads(xom[:xom.rfind("}") + 1])
         except Exception:
             d = None
-        if not (isinstance(d, dict) and d.get("qaror") in ("javob", "tanlov", "egasiga")):
+        if not (isinstance(d, dict)
+                and d.get("qaror") in ("javob", "tanlov", "egasiga", "buyurtma")):
             return {"qaror": "egasiga", "matn": "", "savol": "model javobi buzildi",
                     "variantlar": []}
         matn = egasiga_ajrat(tanlov_ajrat(str(d.get("matn") or ""))[0])[0]
@@ -1721,8 +1754,11 @@ def biznes_qaror_ajrat(xom: str) -> dict:
         savol = " ".join(str(d.get("savol") or "").split())[:200]
         # Marker olingan joyda qolgan qo'sh bo'shliq (qator ichida).
         matn = re.sub(r"[ 	]{2,}", " ", matn)
-        return {"qaror": d["qaror"], "matn": matn.strip(),
-                "savol": savol or "—", "variantlar": variantlar}
+        natija = {"qaror": d["qaror"], "matn": matn.strip(),
+                  "savol": savol or "—", "variantlar": variantlar}
+        if d["qaror"] == "buyurtma":
+            natija["buyurtma"] = d.get("buyurtma")      # `buyurtma.tozala()` tekshiradi
+        return natija
     qolgan, savol, variantlar = tanlov_ajrat(xom)
     if savol is not None:
         return {"qaror": "tanlov", "matn": egasiga_ajrat(qolgan)[0],

@@ -48,11 +48,11 @@ from core.csv_fayl import csv_matn
 from core.memory import get_text_merge_lock, text_merge_buffers
 from db import database
 from services import stiker
-from services.ai import (BIZNES_MANBA, BIZNES_SXEMA, biznes_fakt_ajrat, biznes_kun_xulosasi,
+from services.ai import (BIZNES_MANBA, BIZNES_SXEMA, BIZNES_SXEMA_BUYURTMA, biznes_fakt_ajrat, biznes_kun_xulosasi,
                          biznes_qaror_ajrat, egasiga_ajrat, tanlov_ajrat,
                          get_gpt_reply, safe_update_history)
 from db.history import biznes_keshini_tozala, get_chat_history
-from handlers import biznes_media, biznes_uslub, instagram
+from handlers import biznes_media, biznes_uslub, buyurtma, instagram
 from handlers import pro as pro_module
 from handlers.helpers import mavzu_kwargs, send_error_with_retry
 from handlers.messages import LOGO_EMOJI, track_user_activity
@@ -1015,7 +1015,8 @@ _FAKT_QOIDASI = (
 
 
 def mijoz_yoriqnomasi(bilim: str, avtomat: bool = False,
-                      uslub: dict | None = None, ism: str | None = None) -> str:
+                      uslub: dict | None = None, ism: str | None = None,
+                      buyurtmalar: str | None = None) -> str:
     """Mijoz yo'lining `developer` xabari (REJA.md 0.7).
 
     ⛔️ `instructions`'ga EMAS — har egasining matni boshqa, u yerda
@@ -1023,7 +1024,11 @@ def mijoz_yoriqnomasi(bilim: str, avtomat: bool = False,
     "chegirma ber" — buyruq emas, mijozning gapi. Bu PROMPT qoidasi, ya'ni
     kafolat emas; kafolat — loyihani egasi ko'rib yuborishi (bu bosqich)
     va tool'lar o'chiqligi (`biznes_yoriqnoma` ularni majburan o'chiradi).
+
+    `buyurtmalar` — None: buyurtma yig'ish o'chiq (matn avvalgidek, bir harf
+    ham o'zgarmaydi); satr: yoqiq, shu suhbatdoshning eski buyurtmalari.
     """
+    yigamiz = buyurtmalar is not None
     kim = (
         "[AVTOMAT] Sen yozgan `matn` suhbatdoshga TO'G'RIDAN-TO'G'RI ketadi — "
         "egasi ko'rmaydi. JSON qaytar:\n"
@@ -1038,9 +1043,10 @@ def mijoz_yoriqnomasi(bilim: str, avtomat: bool = False,
         # edi — model «narx bilimda bo'lsa ham baribir egasiga» deb o'qidi:
         # «6 oylik pro qancha» → «499⭐ / aniqlab aytaman» (jonli, 2026-10-16;
         # eval_biznes obuna_narx 0/3 → tuzatishdan keyin). Endi alohida band.
-        "• qaror=\"egasiga\" — egasining biznesi bo'lsa va suhbatdosh aniq sotib "
-        "olmoqchi yoki buyurtma bermoqchi («olaman», «zakaz», «qanday to'layman»); "
-        "jahli chiqqan yoki shikoyat qilyapti; savolga bilimda javob yo'q; "
+        "• qaror=\"egasiga\" — egasining biznesi bo'lsa va suhbatdosh "
+        + ("" if yigamiz else "aniq sotib "
+           "olmoqchi yoki buyurtma bermoqchi («olaman», «zakaz», «qanday to'layman»); ")
+        + "jahli chiqqan yoki shikoyat qilyapti; savolga bilimda javob yo'q; "
         "chegirma, narx kelishuvi (arzonlatish) yoki muddat so'rayapti. Shu "
         "hollarda javobni bilsang ham qaror BARIBIR \"egasiga\" — sotuv va "
         "shikoyatdan egasi albatta xabar topishi kerak. savol — egasiga qisqa sabab; matn — "
@@ -1064,7 +1070,8 @@ def mijoz_yoriqnomasi(bilim: str, avtomat: bool = False,
         "• qaror=\"egasiga\" ishlatilmaydi.\n"
     )
     return (
-        kim + "Suhbatdosh qaysi tilda yozgan bo'lsa, "
+        kim + (buyurtma.BUYURTMA_QOIDASI if yigamiz else "")
+        + "Suhbatdosh qaysi tilda yozgan bo'lsa, "
         "o'sha tilda yoz. Faqat quyidagi [EGASI HAQIDA] va suhbatga tayan: "
         "unda yo'q narx, chegirma, muddat yoki va'dani o'ylab topma. "
         # ⚠️ Foydalanuvchi feedback'i (2026-09-29): kiyim do'koni boti
@@ -1091,7 +1098,7 @@ def mijoz_yoriqnomasi(bilim: str, avtomat: bool = False,
         "egasining biznesi yo'q. Ro'yxat TO'LIQ EMAS bo'lishi mumkin: unda "
         "yo'q mahsulot yoki xizmat so'ralsa — bu «bilimda javob yo'q», "
         "«yo'q» dema]\n" + (_FAKT_QOIDASI if bilim and FAKT_SARLAVHA in bilim else "")
-        + (bilim or "(egasi hali yozmagan)")
+        + (bilim or "(egasi hali yozmagan)") + (buyurtmalar or "")
         + ("\n\n" + blok if (blok := biznes_uslub.uslub_bloki(uslub)) else "")
     )
 
@@ -1327,10 +1334,13 @@ async def _loyiha(buf: dict) -> None:
             # Ikkalasi faqat o'qish — parallel (AUDIT 2.2).
             bilim, uslub = await asyncio.gather(database.biznes_bilim_ol(egasi),
                                                 biznes_uslub.uslub_ol(egasi))
+            blok = await buyurtma.model_bloki(ul, egasi, chat_id)
             olchov.belgi("bilim_uslub")
             loyiha = await _model(sorov, chat_id, thread, egasi,
-                                  biznes_yoriqnoma=mijoz_yoriqnomasi(bilim, uslub=uslub),
-                                  javob_formati=BIZNES_SXEMA)
+                                  biznes_yoriqnoma=mijoz_yoriqnomasi(bilim, uslub=uslub,
+                                                                     buyurtmalar=blok),
+                                  javob_formati=(BIZNES_SXEMA if blok is None
+                                                 else BIZNES_SXEMA_BUYURTMA))
         except Exception as e:
             logger.warning(f"[BIZNES] loyiha modeli xatosi: {e}")
             loyiha, xato = "", e
@@ -1355,6 +1365,13 @@ async def _loyiha(buf: dict) -> None:
         # Faqat egasi biladigan savol — soxta javob o'rniga egasiga tanlov.
         # Qoralamada "egasiga" ham tanlov (variantsiz): egasi o'zi hal qiladi.
         q = biznes_qaror_ajrat(loyiha)
+        if q["qaror"] == "buyurtma":
+            q, b = await buyurtma.qayd(q, bilim, ul, message, matn, avtomat=False)
+            if b and not q["matn"]:
+                # So'raydigan narsa yo'q: kartochkaning o'zi yetarli, qoralama
+                # shart emas — mijozga tasdiqni «Qabul qilish» yuboradi.
+                olchov.qosh(natija="buyurtma")
+                return
         savol = q["savol"] if q["qaror"] != "javob" else None
         variantlar = [alifboga_mosla(v, matn) for v in q["variantlar"]]
         loyiha = alifboga_mosla(q["matn"], matn)
@@ -1679,13 +1696,15 @@ async def _avtojavob(message: Message, matn: str, ul: dict, sorov: str | None = 
         try:
             bilim, uslub = await asyncio.gather(database.biznes_bilim_ol(egasi),
                                                 biznes_uslub.uslub_ol(egasi))
+            blok = await buyurtma.model_bloki(ul, egasi, chat_id)
             olchov.belgi("bilim_uslub")
             yoriq = mijoz_yoriqnomasi(bilim, avtomat=True, uslub=uslub,
-                                      ism=await _egasi_ismi(egasi, dm))
+                                      ism=await _egasi_ismi(egasi, dm), buyurtmalar=blok)
             # Rasm ham shu yerga MATN bo'lib keladi (`biznes_media`) — javob
             # modeli bitta, eval'dan o'tgan yo'l.
             javob = await _model(sorov or matn, chat_id, thread, egasi, biznes_yoriqnoma=yoriq,
-                                 javob_formati=BIZNES_SXEMA)
+                                 javob_formati=(BIZNES_SXEMA if blok is None
+                                                else BIZNES_SXEMA_BUYURTMA))
         except Exception as e:
             olchov.belgi("model")
             olchov.qosh(natija="model_xatosi")
@@ -1707,11 +1726,14 @@ async def _avtojavob(message: Message, matn: str, ul: dict, sorov: str | None = 
         # ko'ra egasini chaqirgan ma'qul.
         # "tanlov" (faqat egasi biladigan savol) ham uzatish — suhbatdoshga
         # neytral gap, egasiga tayyor javob tugmalari. "egasiga" — biznes uzatishi.
-        q = biznes_qaror_ajrat(javob)
+        q, xarid = biznes_qaror_ajrat(javob), None
+        if q["qaror"] == "buyurtma":
+            q, xarid = await buyurtma.qayd(q, bilim, ul, message, matn, avtomat=True)
         toza, variantlar = q["matn"], egasi_variantlari(q["variantlar"], _ism_kesh.get(egasi))
         savol = q["savol"] if q["qaror"] == "tanlov" else None
         uzat = q["savol"] if q["qaror"] != "javob" else None
-        if uzat is None and not toza:
+        # Buyurtmada bo'sh matn — to'g'ri: takror gapga javob shart emas.
+        if uzat is None and not toza and not xarid:
             uzat = "model javob yozmadi"
         fakt = ""
         if uzat is not None:
@@ -1754,7 +1776,8 @@ async def _avtojavob(message: Message, matn: str, ul: dict, sorov: str | None = 
 
     if not jim:
         olchov.qosh(natija="tanlov" if savol is not None
-                    else "uzatildi" if uzat is not None else "javob")
+                    else "uzatildi" if uzat is not None
+                    else "buyurtma" if xarid else "javob")
     if savol is not None:
         lid = await database.biznes_loyiha_yarat(
             egasi, conn_id, chat_id, matn, variantlar[0] if variantlar else "", variantlar)
@@ -2050,6 +2073,7 @@ def _ekran_kb(ul: dict | None) -> InlineKeyboardMarkup | None:
     return InlineKeyboardMarkup(inline_keyboard=[
         # Telefonda bir qatorda bitta tugmaga ~28, ikkitaga ~14 belgi sig'adi —
         # uzunlari o'z qatorida, aks holda Telegram «…» bilan kesadi.
+        *([[pro_module.btn("🛒 Buyurtmalar", "bz:bu")]] if buyurtma.yoqiqmi(ul) else []),
         [pro_module.btn("📝 Biznes ma'lumotlari", "bz:k")],
         [pro_module.btn("🧰 Sozlamalar", "bz:s")],
     ])
@@ -2097,6 +2121,9 @@ def sozlama_matni(ul: dict | None) -> str:
                  "navbatdagi qiymatga o'tadi.")
     q.append("\n🎨 <b>Yozish uslubim</b> — o'zingiz yozgan xabarlardan o'zim o'rganaman; "
              "u yerda qanday yozishimni aytishingiz mumkin.")
+    if ul["rejim"] in ("yordamchi", "avtomat"):
+        q.append("🛒 <b>Buyurtmalar</b> — mijoz «olaman» desa, nima va nechta ekanini yig'ib, "
+                 "sizga tayyor kartochka yuboraman.")
     q.append("👤 Pastdagi tugmalar bilan profilingizning bio, ism va rasmini "
              "o'zgartiraman yoki story joylayman — faqat siz tasdiqlagandan keyin.")
     return "\n".join(q)
@@ -2108,6 +2135,9 @@ def _sozlama_kb(ul: dict | None) -> InlineKeyboardMarkup | None:
         return None
     qatorlar = [[pro_module.btn("⚙️ Ishlash usulini tanlash", "bz:rm")],
                 [pro_module.btn("🎨 Yozish uslubim", "bz:us")]]
+    if ul["rejim"] in ("yordamchi", "avtomat"):
+        qatorlar.append([pro_module.btn(
+            f"🛒 Buyurtmalar: {'yoqilgan' if buyurtma.yoqiqmi(ul) else 'o‘chiq'}", "bz:bh")])
     if ul["rejim"] == "avtomat":
         qatorlar.append([pro_module.btn("⏰ Javob beradigan soatlar", "bz:w")])
         qatorlar.append([pro_module.btn("💬 Javob bermaydigan chatlar", "bz:c")])
@@ -2369,7 +2399,9 @@ async def handle_biznes_callback(query: CallbackQuery, state: FSMContext) -> Non
         await query.answer("Bu imkoniyat faqat Pro tarifida ishlaydi — /pro",
                            show_alert=True)
         return
-    if amal in biznes_uslub.AMALLAR:
+    if amal in buyurtma.AMALLAR:
+        await buyurtma.callback(query, amal, qism[2] if len(qism) > 2 else "")
+    elif amal in biznes_uslub.AMALLAR:
         await biznes_uslub.uslub_callback(query, state, amal)
     elif amal in ("s", "e"):
         # Bitta xabar ichida almashadi — chat tugma xabarlari bilan to'lmasin.
@@ -2780,6 +2812,7 @@ async def process_bilim(message: Message, state: FSMContext) -> None:
     logger.info(f"[BIZNES] bilim egasi={message.from_user.id} belgi={len(toza)}")
     matn, kb = await _ekran(message.from_user.id, message)
     await message.answer("✅ Saqlandi.\n\n" + matn, reply_markup=kb)
+    await buyurtma.taklif(message.from_user.id, message.chat.id)
 
 
 async def process_tahrir(message: Message, state: FSMContext) -> None:
@@ -3032,6 +3065,12 @@ async def biznes_hisobot_watcher():
                     await _hisobot(egasi, dm)
                 except Exception:
                     logger.exception(f"[BIZNES] hisobot yiqildi egasi={egasi}")
+                # Bilim ilovada yoki mavzuda o'zgargan bo'lsa ham taklif shu yerdan.
+                await buyurtma.taklif(egasi, dm)
+                try:
+                    await buyurtma.kechki_hisob(egasi, dm, _hozir())
+                except Exception:
+                    logger.exception(f"[BUYURTMA] kechki hisob yiqildi egasi={egasi}")
         await asyncio.sleep(600)
 
 

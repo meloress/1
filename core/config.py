@@ -937,6 +937,7 @@ ACTIVITY_TYPES: Dict[str, tuple] = {
     # 3-bosqich: `biznes` kunlik sanog'idan yechiladi, balldan emas.
     "biznes_avtojavob":       ("🤖", "Biznes avtojavob", 0),
     "biznes_uzatish":         ("🙋", "Egasiga uzatildi", 0),
+    "biznes_buyurtma":        ("🛒", "Biznes buyurtma", 0),
     # /start — AI chaqiruvi emas. Ro'yxatda bo'lishi kerak: usiz panel uni
     # har ochilishda «Boshqa» ga tashlab, logga ogohlantirish yozardi.
     # Javob tagidagi 🔊. AI chaqiruvi emas (bepul edge-tts), ball ketmaydi.
@@ -1037,6 +1038,11 @@ BIZNES_HISOBOT_SOAT = 9
 # Egasining topshirig'i («soat 8 da Xusanga salom deb yoz») — matn chegarasi.
 # Eslatmaning 200 belgisi emas: bu suhbatdoshga ketadigan to'liq xabar.
 BIZNES_TOPSHIRIQ_MAX = 2000
+# Buyurtmalar (handlers/buyurtma.py): bitta buyurtmada bot mijozdan ko'pi bilan
+# shuncha marta aniqlashtirib so'raydi — keyin borini egasiga beradi.
+BIZNES_BUYURTMA_SOROV_MAX = 2
+# Kunlik buyurtmalar hisobi shu soatdan keyin (Toshkent), bo'sh kunda yo'q.
+BIZNES_BUYURTMA_HISOBOT_SOAT = 21
 # Topshiriq bilan yuborilgan xabarlar shuncha kun saqlanadi («o'chir/tuzat» uchun).
 BIZNES_YUBORILGAN_KUN = 7
 

@@ -407,6 +407,11 @@ owner-style learning) and the planned next work. The rules that break silently:
   scheduled — none of which is in the topic history), the text of a bot message the owner
   replied to, and can read a customer chat, edit Knowledge **by line number** and change
   settings. Every write (send / Knowledge / setting) is a proposal confirmed by "ha" in code.
+- Orders (2026-12-25, `handlers/buyurtma.py`): «olaman» is collected into a card the owner
+  accepts. Off until the owner turns it on, and then the prompt and the schema are unchanged.
+  ⛔️ The price must be found in Knowledge by code, the total is computed by code, and
+  «qabul qildim» reaches the customer only after the owner's tap. In the schema `buyurtma`
+  stays before `matn`. Rules: `BIZNES.md` «Buyurtmalar».
 - Navbatchi (2026-11-22, `handlers/navbatchi.py`): the owner's **own account** answers in
   a group through a Telethon userbot, because Business is private-chat only. ⛔️ Commands
   are only the owner's own messages; a stranger's «vexon to'xta» is chat. `USERBOT_SESSION`

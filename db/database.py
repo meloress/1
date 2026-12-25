@@ -811,6 +811,40 @@ async def create_users_table():
             );
         ''')
 
+        # Buyurtmalar (handlers/buyurtma.py). `buyurtma`: NULL — egasidan hali
+        # so'ralmagan, 'soraldi', 'ha', 'yoq'. Bitta chatda bitta OCHIQ buyurtma
+        # (qisman unikal indeks): mijoz qo'shimcha aytsa o'shasi yangilanadi.
+        await conn.execute(
+            "ALTER TABLE biznes_ulanish ADD COLUMN IF NOT EXISTS buyurtma TEXT, "
+            "ADD COLUMN IF NOT EXISTS buyurtma_sana DATE")
+        await conn.execute('''
+            CREATE TABLE IF NOT EXISTS biznes_buyurtma (
+                id          BIGSERIAL PRIMARY KEY,
+                owner_id    BIGINT NOT NULL,
+                conn_id     TEXT NOT NULL,
+                chat_id     BIGINT NOT NULL,
+                mijoz       TEXT NOT NULL,
+                username    TEXT,
+                til         TEXT NOT NULL DEFAULT 'uz',
+                tafsilot    JSONB NOT NULL,
+                summa       NUMERIC(16, 2),
+                birlik      TEXT,
+                holat       TEXT NOT NULL DEFAULT 'yangi',
+                tolandi     BOOLEAN NOT NULL DEFAULT FALSE,
+                tayyor      BOOLEAN NOT NULL DEFAULT FALSE,
+                soraldi     INT NOT NULL DEFAULT 0,
+                karta_id    BIGINT,
+                yaratilgan  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                yangilangan TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+        ''')
+        await conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_biznes_buyurtma_ochiq "
+            "ON biznes_buyurtma (owner_id, chat_id) WHERE holat = 'yangi'")
+        await conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_biznes_buyurtma_egasi "
+            "ON biznes_buyurtma (owner_id, id DESC)")
+
         # Eski, ishlatib bo'lingan eslatmalarni tozalash. Ilgari ular
         # active=FALSE bo'lib jadvalda qolib ketardi; endi yuborilgach
         # o'chiriladi, shuning uchun bu faqat eskilarini yig'ishtiradi.
@@ -1574,7 +1608,8 @@ async def biznes_ulanish_yoz(conn_id: str, owner_id: int, owner_chat: int,
         "owner_id": owner_id, "owner_chat": owner_chat, "yoqilgan": yoqilgan,
         "huquqlar": dict(huquqlar), "rejim": eski.get("rejim", "buyruq"),
         "ish_vaqti": eski.get("ish_vaqti"), "avto_belgi": eski.get("avto_belgi", True),
-        "kutish_soniya": eski.get("kutish_soniya", 30), "pauza_soat": eski.get("pauza_soat", 3)}
+        "kutish_soniya": eski.get("kutish_soniya", 30), "pauza_soat": eski.get("pauza_soat", 3),
+        "buyurtma": eski.get("buyurtma")}
     global pool
     if pool is None:
         await create_db_pool()
@@ -1589,7 +1624,7 @@ async def biznes_ulanish_yoz(conn_id: str, owner_id: int, owner_chat: int,
                 owner_id = EXCLUDED.owner_id, owner_chat = EXCLUDED.owner_chat,
                 yoqilgan = EXCLUDED.yoqilgan, huquqlar = EXCLUDED.huquqlar,
                 yangilangan = NOW()
-            RETURNING rejim, ish_vaqti, avto_belgi, kutish_soniya, pauza_soat
+            RETURNING rejim, ish_vaqti, avto_belgi, kutish_soniya, pauza_soat, buyurtma
             ''',
             conn_id, owner_id, owner_chat, yoqilgan, json.dumps(huquqlar))
     _biznes_kesh[conn_id]["rejim"] = rejim["rejim"]
@@ -1597,6 +1632,7 @@ async def biznes_ulanish_yoz(conn_id: str, owner_id: int, owner_chat: int,
     _biznes_kesh[conn_id]["avto_belgi"] = rejim["avto_belgi"]
     _biznes_kesh[conn_id]["kutish_soniya"] = rejim["kutish_soniya"]
     _biznes_kesh[conn_id]["pauza_soat"] = rejim["pauza_soat"]
+    _biznes_kesh[conn_id]["buyurtma"] = rejim["buyurtma"]
     return _biznes_kesh[conn_id]
 
 
@@ -1609,7 +1645,7 @@ async def biznes_keshni_yukla() -> None:
     async with pool.acquire() as conn:
         rows = await conn.fetch(
             'SELECT conn_id, owner_id, owner_chat, yoqilgan, huquqlar, rejim, '
-            'ish_vaqti, avto_belgi, kutish_soniya, pauza_soat FROM biznes_ulanish')
+            'ish_vaqti, avto_belgi, kutish_soniya, pauza_soat, buyurtma FROM biznes_ulanish')
     _biznes_kesh = {
         r['conn_id']: {
             "owner_id": r['owner_id'], "owner_chat": r['owner_chat'],
@@ -1622,6 +1658,7 @@ async def biznes_keshni_yukla() -> None:
             "avto_belgi": r['avto_belgi'],
             "kutish_soniya": r['kutish_soniya'],
             "pauza_soat": r['pauza_soat'],
+            "buyurtma": r['buyurtma'],
         } for r in rows
     }
 
@@ -1654,17 +1691,17 @@ async def biznes_sozlamani_kochir(owner_id: int, conn_id: str) -> None:
             '''
             UPDATE biznes_ulanish t SET rejim = s.rejim, ish_vaqti = s.ish_vaqti,
                 avto_belgi = s.avto_belgi, kutish_soniya = s.kutish_soniya,
-                pauza_soat = s.pauza_soat
+                pauza_soat = s.pauza_soat, buyurtma = s.buyurtma
             FROM (SELECT * FROM biznes_ulanish WHERE owner_id = $1 AND conn_id <> $2
                   ORDER BY yoqilgan DESC LIMIT 1) s
             WHERE t.owner_id = $1 AND t.conn_id = $2
-            RETURNING t.rejim, t.ish_vaqti, t.avto_belgi, t.kutish_soniya, t.pauza_soat
+            RETURNING t.rejim, t.ish_vaqti, t.avto_belgi, t.kutish_soniya, t.pauza_soat, t.buyurtma
             ''', owner_id, conn_id)
     if r and conn_id in _biznes_kesh:
         _biznes_kesh[conn_id].update(dict(r))
 
 
-_SOZLAMA = "rejim, ish_vaqti, avto_belgi, kutish_soniya, pauza_soat"
+_SOZLAMA = "rejim, ish_vaqti, avto_belgi, kutish_soniya, pauza_soat, buyurtma"
 
 
 @with_db_retry()
@@ -1697,11 +1734,11 @@ async def biznes_telegram_almashdi(owner_id: int, yangi: str) -> bool:
                 f'''
                 UPDATE biznes_ulanish t SET rejim = s.rejim, ish_vaqti = s.ish_vaqti,
                     avto_belgi = s.avto_belgi, kutish_soniya = s.kutish_soniya,
-                    pauza_soat = s.pauza_soat
+                    pauza_soat = s.pauza_soat, buyurtma = s.buyurtma
                 FROM (SELECT {_SOZLAMA} FROM biznes_ulanish
                       WHERE owner_id = $1 AND conn_id = $3) s
                 WHERE t.owner_id = $1 AND t.conn_id = $2
-                RETURNING t.rejim, t.ish_vaqti, t.avto_belgi, t.kutish_soniya, t.pauza_soat
+                RETURNING t.rejim, t.ish_vaqti, t.avto_belgi, t.kutish_soniya, t.pauza_soat, t.buyurtma
                 ''', owner_id, yangi, eski[0])
             await conn.execute(
                 "UPDATE biznes_ulanish SET yoqilgan = FALSE, yangilangan = NOW() "
@@ -2152,6 +2189,7 @@ async def biznes_egasini_tozala(owner_id: int) -> int:
             await conn.execute('DELETE FROM biznes_korilgan WHERE owner_id = $1', owner_id)
             await conn.execute('DELETE FROM biznes_namuna WHERE owner_id = $1', owner_id)
             await conn.execute('DELETE FROM biznes_yuborilgan WHERE owner_id = $1', owner_id)
+            await conn.execute('DELETE FROM biznes_buyurtma WHERE owner_id = $1', owner_id)
             await conn.execute('DELETE FROM scheduled_tasks WHERE user_id = $1 '
                                'AND biznes_kimga <> 0', owner_id)
     biznes_keshni_bekor(owner_id)
@@ -2170,6 +2208,10 @@ async def biznes_tozala() -> None:
         await conn.execute(
             'DELETE FROM biznes_loyiha '
             'WHERE yaratilgan < NOW() - make_interval(days => $1::int)', 30)
+        # Ism, manzil — begona odamniki: yozishma bilan bir xil muddat.
+        await conn.execute(
+            'DELETE FROM biznes_buyurtma '
+            'WHERE yaratilgan < NOW() - make_interval(days => $1::int)', BIZNES_SAQLASH_KUN)
         await conn.execute(
             'DELETE FROM biznes_korilgan '
             'WHERE vaqt < NOW() - make_interval(days => $1::int)', 2)
@@ -2783,6 +2825,204 @@ async def biznes_yuborilgan_tahrir(owner_id: int, yid: int, matn: str) -> None:
     async with pool.acquire() as conn:
         await conn.execute('UPDATE biznes_yuborilgan SET matn = $3 '
                            'WHERE id = $1 AND owner_id = $2', yid, owner_id, matn)
+
+
+# ═══ BUYURTMALAR (handlers/buyurtma.py) ════════════════════════════════
+# holat: yangi → qabul → bajarildi | rad. `tolandi` alohida: to'lov bajarishdan
+# oldin ham, keyin ham bo'ladi. `soraldi` — bot mijozdan necha marta aniqladi.
+_BUYURTMA = ("id, owner_id, conn_id, chat_id, mijoz, username, til, tafsilot, "
+             "summa::float8 AS summa, birlik, holat, tolandi, tayyor, soraldi, karta_id, "
+             "to_char(yaratilgan AT TIME ZONE 'Asia/Tashkent', 'DD.MM') AS kun, "
+             "to_char(yaratilgan AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM-DD HH24:MI') AS sana")
+
+
+def _buyurtma_qatori(r) -> Optional[Dict[str, Any]]:
+    if r is None:
+        return None
+    b = dict(r)
+    # asyncpg JSONB'ni kodeksiz satr qilib qaytaradi.
+    if isinstance(b["tafsilot"], str):
+        b["tafsilot"] = json.loads(b["tafsilot"])
+    return b
+
+
+@with_db_retry()
+async def biznes_buyurtma_sozla(owner_id: int, qiymat: str) -> None:
+    """'ha' | 'yoq' — egasi darajasida, keshda ham."""
+    if qiymat not in ("ha", "yoq"):
+        raise ValueError(qiymat)
+    global pool
+    if pool is None:
+        await create_db_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(
+            'UPDATE biznes_ulanish SET buyurtma = $2 WHERE owner_id = $1', owner_id, qiymat)
+    for yozuv in _biznes_kesh.values():
+        if yozuv["owner_id"] == owner_id:
+            yozuv["buyurtma"] = qiymat
+
+
+@with_db_retry()
+async def biznes_buyurtma_sora(owner_id: int) -> bool:
+    """Taklifni egallaydi: True — faqat birinchi marta (atomik). Biror
+    ulanishida javob bor bo'lsa (bot qayta ulangan) — qayta so'ralmaydi."""
+    global pool
+    if pool is None:
+        await create_db_pool()
+    async with pool.acquire() as conn:
+        birinchi = await conn.fetch(
+            "UPDATE biznes_ulanish SET buyurtma = 'soraldi' WHERE owner_id = $1 "
+            "AND NOT EXISTS (SELECT 1 FROM biznes_ulanish WHERE owner_id = $1 "
+            "AND buyurtma IS NOT NULL) RETURNING 1", owner_id)
+        hozirgi = await conn.fetchval(
+            'SELECT buyurtma FROM biznes_ulanish WHERE owner_id = $1 AND buyurtma IS NOT NULL '
+            'ORDER BY yangilangan DESC LIMIT 1', owner_id)
+    for yozuv in _biznes_kesh.values():
+        if yozuv["owner_id"] == owner_id and not yozuv.get("buyurtma"):
+            yozuv["buyurtma"] = hozirgi
+    return bool(birinchi)
+
+
+@with_db_retry()
+async def biznes_buyurtma_yoz(owner_id: int, conn_id: str, chat_id: int, mijoz: str,
+                              username: Optional[str], til: str, tafsilot: Dict[str, Any],
+                              tayyor: bool, sorov_max: int) -> Optional[Dict[str, Any]]:
+    """Chatdagi OCHIQ ('yangi') buyurtmani yangilaydi, bo'lmasa ochadi. Qaytgan
+    yozuvda `ozgardi` — tarkib yoki tayyorligi yangi (kartochka va mijozga gap
+    shunda). `sorov_max` marta so'ralgan bo'lsa buyurtma baribir tayyor.
+    None — xuddi shu buyurtma oxirgi sutkada allaqachon qabul qilingan."""
+    global pool
+    if pool is None:
+        await create_db_pool()
+    summa, birlik = tafsilot["summa"], tafsilot["birlik"]
+    yozuv = json.dumps({k: v for k, v in tafsilot.items() if k not in ("summa", "birlik")},
+                       ensure_ascii=False)
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            eski = await conn.fetchrow(
+                f"SELECT {_BUYURTMA}, tafsilot = $3::jsonb AS bir_xil FROM biznes_buyurtma "
+                "WHERE owner_id = $1 AND chat_id = $2 AND holat = 'yangi' FOR UPDATE",
+                owner_id, chat_id, yozuv)
+            if eski is None:
+                if await conn.fetchval(
+                        "SELECT 1 FROM biznes_buyurtma WHERE owner_id = $1 AND chat_id = $2 "
+                        "AND holat IN ('qabul', 'bajarildi') "
+                        "AND tafsilot->'mahsulotlar' = $3::jsonb->'mahsulotlar' "
+                        "AND yaratilgan > NOW() - INTERVAL '1 day' LIMIT 1",
+                        owner_id, chat_id, yozuv):
+                    return None
+                r = await conn.fetchrow(
+                    "INSERT INTO biznes_buyurtma (owner_id, conn_id, chat_id, mijoz, username, "
+                    "til, tafsilot, summa, birlik, tayyor, soraldi) VALUES "
+                    "($1, $2, $3, $4, $5, $6, $7::jsonb, $8::float8, $9, $10::boolean, "
+                    f"CASE WHEN $10::boolean THEN 0 ELSE 1 END) RETURNING {_BUYURTMA}",
+                    owner_id, conn_id, chat_id, mijoz[:100], username, til, yozuv, summa,
+                    birlik, tayyor)
+                return dict(_buyurtma_qatori(r), ozgardi=True)
+            tayyor = tayyor or eski["soraldi"] >= sorov_max
+            r = await conn.fetchrow(
+                "UPDATE biznes_buyurtma SET conn_id = $3, mijoz = $4, username = $5, til = $6, "
+                "tafsilot = $7::jsonb, summa = $8::float8, birlik = $9, tayyor = $10::boolean, "
+                "soraldi = soraldi + CASE WHEN $10::boolean THEN 0 ELSE 1 END, "
+                "yangilangan = NOW() "
+                f"WHERE id = $2 AND owner_id = $1 RETURNING {_BUYURTMA}",
+                owner_id, eski["id"], conn_id, mijoz[:100], username, til, yozuv, summa, birlik,
+                tayyor)
+    return dict(_buyurtma_qatori(r),
+                ozgardi=not eski["bir_xil"] or eski["tayyor"] != tayyor)
+
+
+@with_db_retry()
+async def biznes_buyurtma_karta(owner_id: int, bid: int, message_id: int) -> None:
+    global pool
+    if pool is None:
+        await create_db_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(
+            'UPDATE biznes_buyurtma SET karta_id = $3 WHERE owner_id = $1 AND id = $2',
+            owner_id, bid, message_id)
+
+
+@with_db_retry()
+async def biznes_buyurtma_holat(owner_id: int, bid: int, eski: str,
+                                yangi: str) -> Optional[Dict[str, Any]]:
+    """Atomik o'tish: `eski` holatda bo'lmasa None (ikki marta bosilgan tugma)."""
+    global pool
+    if pool is None:
+        await create_db_pool()
+    async with pool.acquire() as conn:
+        return _buyurtma_qatori(await conn.fetchrow(
+            'UPDATE biznes_buyurtma SET holat = $4, yangilangan = NOW() '
+            f'WHERE owner_id = $1 AND id = $2 AND holat = $3 RETURNING {_BUYURTMA}',
+            owner_id, bid, eski, yangi))
+
+
+@with_db_retry()
+async def biznes_buyurtma_tolandi(owner_id: int, bid: int) -> None:
+    global pool
+    if pool is None:
+        await create_db_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(
+            "UPDATE biznes_buyurtma SET tolandi = NOT tolandi, yangilangan = NOW() "
+            "WHERE owner_id = $1 AND id = $2 AND holat IN ('qabul', 'bajarildi')", owner_id, bid)
+
+
+@with_db_retry()
+async def biznes_buyurtma_ol(owner_id: int, bid: int) -> Optional[Dict[str, Any]]:
+    global pool
+    if pool is None:
+        await create_db_pool()
+    async with pool.acquire() as conn:
+        return _buyurtma_qatori(await conn.fetchrow(
+            f'SELECT {_BUYURTMA} FROM biznes_buyurtma WHERE owner_id = $1 AND id = $2',
+            owner_id, bid))
+
+
+@with_db_retry()
+async def biznes_buyurtmalar(owner_id: int, limit: int = 10,
+                             chat_id: Optional[int] = None) -> List[Dict[str, Any]]:
+    """Yangidan eskiga; `chat_id` — faqat shu suhbatdoshniki."""
+    global pool
+    if pool is None:
+        await create_db_pool()
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            f'SELECT {_BUYURTMA} FROM biznes_buyurtma WHERE owner_id = $1 '
+            'AND ($3::bigint IS NULL OR chat_id = $3::bigint) ORDER BY id DESC LIMIT $2',
+            owner_id, limit, chat_id)
+    return [_buyurtma_qatori(r) for r in rows]
+
+
+@with_db_retry()
+async def biznes_buyurtma_kun(owner_id: int, kun) -> List[Dict[str, Any]]:
+    """Shu kun (Toshkent) ochilgan buyurtmalar, birlik bo'yicha. Rad etilgani
+    kirmaydi; `birlik` None — summasi noma'lumlari."""
+    global pool
+    if pool is None:
+        await create_db_pool()
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            """SELECT birlik, COUNT(*)::int AS soni, COALESCE(SUM(summa), 0)::float8 AS jami,
+                      (COUNT(*) FILTER (WHERE holat = 'yangi'))::int AS yangi,
+                      (COUNT(*) FILTER (WHERE tolandi))::int AS tolangan
+               FROM biznes_buyurtma
+               WHERE owner_id = $1 AND holat <> 'rad'
+                 AND (yaratilgan AT TIME ZONE 'Asia/Tashkent')::date = $2
+               GROUP BY birlik ORDER BY birlik NULLS LAST""", owner_id, kun)
+    return [dict(r) for r in rows]
+
+
+@with_db_retry()
+async def biznes_buyurtma_hisobot_band(owner_id: int, kun) -> bool:
+    """Kechki hisobni egallaydi — kuniga bir marta, deploydan keyin ham."""
+    global pool
+    if pool is None:
+        await create_db_pool()
+    async with pool.acquire() as conn:
+        return bool(await conn.fetch(
+            'UPDATE biznes_ulanish SET buyurtma_sana = $2 WHERE owner_id = $1 '
+            'AND buyurtma_sana IS DISTINCT FROM $2 RETURNING 1', owner_id, kun))
 
 
 @with_db_retry()
